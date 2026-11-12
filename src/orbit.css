@@ -34,11 +34,16 @@ main { min-height: 0; display: flex; flex-direction: column; }
 .welcome h1 { font-size: clamp(19px, 3vw, 30px); margin: 12px 0 4px; }
 .welcome p { margin: 0; color: #bdbdcc; }
 article { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 11px; padding: 9px 4px; overflow-wrap: anywhere; }
-article p { margin: 3px 0 0; color: #dedee8; white-space: pre-wrap; }
-.avatar { display: grid; place-items: center; background: #514ba3; border-radius: 50%; width: 38px; height: 38px; font-weight: 700; }
+article p { margin: 6px 0 0; color: #dedee8; white-space: pre-wrap; }
+.avatar { display: grid; place-items: center; background: #514ba3; border-radius: 50%; width: 38px; height: 38px; font-weight: 700; overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.message { min-width: 0; }
+.profile-banner { width: min(100%, 430px); max-height: 95px; object-fit: cover; border-radius: 9px; margin-top: 7px; display: block; border: 1px solid #4b4b5a; }
 .composer { padding: 0 18px 15px; }
 .author { display: inline-flex; align-items: center; gap: 8px; color: #bdbdcc; font-size: 12px; margin-bottom: 7px; }
 .field-error { min-height: 17px; margin: 0 0 8px; color: #ff9a9a; font-size: 12px; }
+.profile-button { background: transparent; border: 1px solid #4d4d5a; color: #d8d8e6; border-radius: 6px; padding: 4px 8px; margin: 0 0 8px 8px; }
+.profile-button:hover { background: #3b3b46; }
 input, textarea { background: #33333f; color: white; border: 1px solid #494956; border-radius: 7px; padding: 8px; }
 .author input { width: 130px; padding: 4px 7px; }
 .compose-row { display: flex; gap: 8px; align-items: center; }

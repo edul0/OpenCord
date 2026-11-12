@@ -26,7 +26,20 @@ pub fn history(channel: &Channel) -> String {
                 .to_uppercase(),
         );
         let text = escape(&message.text);
-        write!(html, r#"<article><div class="avatar" aria-hidden="true">{initial}</div><div><strong>{author}</strong><p>{text}</p></div></article>"#).unwrap();
+        let avatar = match message.avatar_url.as_deref() {
+            Some(url) => {
+                let url = escape(url);
+                format!(
+                    r#"<img src="{url}" alt="Avatar de {author}" loading="lazy" referrerpolicy="no-referrer">"#
+                )
+            }
+            None => initial,
+        };
+        let banner = message.banner_url.as_deref().map(|url| {
+            let url = escape(url);
+            format!(r#"<img class="profile-banner" src="{url}" alt="" loading="lazy" referrerpolicy="no-referrer">"#)
+        }).unwrap_or_default();
+        write!(html, r#"<article><div class="avatar">{avatar}</div><div class="message"><strong>{author}</strong>{banner}<p>{text}</p></div></article>"#).unwrap();
     }
     html
 }
@@ -100,7 +113,10 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize) -> String {
 <form class="composer" action="/message" method="post">
 <input type="hidden" name="server" value="{server_id}">
 <input type="hidden" name="channel" value="{channel_id}">
+<input type="hidden" name="avatar">
+<input type="hidden" name="banner">
 <label class="author">Seu nome <input id="author" name="author" value="Visitante" maxlength="32" required></label>
+<button class="profile-button" type="button" data-dialog="profile-dialog">Perfil</button>
 <p id="author-error" class="field-error" aria-live="polite"></p>
 <div class="compose-row">
 <textarea name="text" aria-label="Mensagem" placeholder="Conversar em #{channel_name}" rows="2" maxlength="2000" required></textarea>
@@ -122,6 +138,19 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize) -> String {
 <h2>Criar canal de texto</h2>
 <label>Nome do canal <input name="name" maxlength="32" required autofocus></label>
 <div class="actions"><button type="button" data-close>Cancelar</button><button type="submit">Criar</button></div>
+</form>
+</dialog>
+<dialog id="profile-dialog">
+<form id="profile-form" method="dialog">
+<h2>Perfil local</h2>
+<label>Foto de perfil (URL, aceita GIF)
+<input id="profile-avatar" maxlength="1000" placeholder="https://...">
+</label>
+<label>Banner (URL)
+<input id="profile-banner" maxlength="1000" placeholder="https://...">
+</label>
+<p id="profile-error" class="field-error" aria-live="polite"></p>
+<div class="actions"><button type="button" data-close>Cancelar</button><button type="submit">Salvar</button></div>
 </form>
 </dialog>
 </body>

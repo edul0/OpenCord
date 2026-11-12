@@ -17,7 +17,8 @@ Abra [http://127.0.0.1:8787](http://127.0.0.1:8787). Os dados ficam em `orbit.lo
 1. Abra **#geral** no servidor Laboratório e mande uma mensagem. Enter envia e Shift+Enter adiciona uma linha.
 2. Abra o mesmo canal em outra aba e mande uma mensagem com outro nome. O histórico da primeira aba se atualiza em cerca de dois segundos.
 3. Use **+** na coluna de servidores para criar um servidor com seu próprio **#geral**. Use **+** ao lado de **Canais de texto** para criar outro canal.
-4. Pare com Ctrl+C e execute novamente. Volte ao canal para conferir a persistência.
+4. Clique em **Perfil** no compositor para definir foto de perfil (inclui GIF por URL) e banner por URL.
+5. Pare com Ctrl+C e execute novamente. Volte ao canal para conferir a persistência.
 
 ## Observações e decisões
 

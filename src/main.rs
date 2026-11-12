@@ -34,7 +34,7 @@ fn respond(
 ) -> io::Result<()> {
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {mime}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'\r\nConnection: close\r\n{extra}\r\n{body}",
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' https: http: data:; frame-ancestors 'none'; form-action 'self'\r\nConnection: close\r\n{extra}\r\n{body}",
         body.len()
     )
 }
@@ -151,9 +151,14 @@ fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
     let result = match (path.as_str(), id("server"), id("channel")) {
         ("/server", _, _) => chat.create_server(field("name")),
         ("/channel", Some(server), _) => chat.create_channel(server, field("name")),
-        ("/message", Some(server), Some(channel)) => {
-            chat.send(server, channel, field("author"), field("text"))
-        }
+        ("/message", Some(server), Some(channel)) => chat.send(
+            server,
+            channel,
+            field("author"),
+            field("text"),
+            field("avatar"),
+            field("banner"),
+        ),
         _ => return error(stream, "404 Not Found", "Ação inexistente."),
     };
     match result {

@@ -6,6 +6,8 @@ use std::io::{self, BufRead, BufReader, Write as _};
 pub struct Message {
     pub author: String,
     pub text: String,
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
 }
 
 pub struct Channel {
@@ -57,6 +59,8 @@ impl Chat {
         chat.servers[0].channels[0].messages.push(Message {
             author: "Orbit".into(),
             text: "Bem-vindo ao Laboratório! Use #geral para conversar e #projetos para compartilhar o que você está construindo.".into(),
+            avatar_url: None,
+            banner_url: None,
         });
         for line in BufReader::new(File::open(path)?).split(b'\n') {
             let line = line?;
@@ -113,9 +117,27 @@ impl Chat {
         Ok((server, index))
     }
 
-    pub fn send(&mut self, server: usize, channel: usize, author: &str, text: &str) -> Change {
+    pub fn send(
+        &mut self,
+        server: usize,
+        channel: usize,
+        author: &str,
+        text: &str,
+        avatar_url: &str,
+        banner_url: &str,
+    ) -> Change {
         validate(author, 32, "Use de 1 a 32 caracteres no nome.")?;
         validate(text, 2000, "Use de 1 a 2000 caracteres na mensagem.")?;
+        let avatar_url = validate_media_url(
+            avatar_url,
+            1000,
+            "Use um link http(s) de até 1000 caracteres para o avatar.",
+        )?;
+        let banner_url = validate_media_url(
+            banner_url,
+            1000,
+            "Use um link http(s) de até 1000 caracteres para o banner.",
+        )?;
         if self
             .servers
             .get(server)
@@ -125,15 +147,19 @@ impl Chat {
             return Err(ChatError::Invalid("Canal inexistente."));
         }
         self.record(&format!(
-            "M\t{server}\t{channel}\t{}\t{}",
+            "M\t{server}\t{channel}\t{}\t{}\t{}\t{}",
             encode(author),
-            encode(text)
+            encode(text),
+            encode(avatar_url.as_deref().unwrap_or("")),
+            encode(banner_url.as_deref().unwrap_or(""))
         ))?;
         self.servers[server].channels[channel]
             .messages
             .push(Message {
                 author: author.to_owned(),
                 text: text.to_owned(),
+                avatar_url,
+                banner_url,
             });
         Ok((server, channel))
     }
@@ -166,7 +192,38 @@ impl Chat {
                     .get_mut(server)
                     .and_then(|s| s.channels.get_mut(channel))
                 {
-                    room.messages.push(Message { author, text });
+                    room.messages.push(Message {
+                        author,
+                        text,
+                        avatar_url: None,
+                        banner_url: None,
+                    });
+                }
+            }
+            ["M", server, channel, author, text, avatar_url, banner_url, "."] => {
+                let (Ok(server), Ok(channel)) = (server.parse::<usize>(), channel.parse::<usize>())
+                else {
+                    return;
+                };
+                let (Some(author), Some(text), Some(avatar_url), Some(banner_url)) = (
+                    decode(author),
+                    decode(text),
+                    decode(avatar_url),
+                    decode(banner_url),
+                ) else {
+                    return;
+                };
+                if let Some(room) = self
+                    .servers
+                    .get_mut(server)
+                    .and_then(|s| s.channels.get_mut(channel))
+                {
+                    room.messages.push(Message {
+                        author,
+                        text,
+                        avatar_url: (!avatar_url.is_empty()).then_some(avatar_url),
+                        banner_url: (!banner_url.is_empty()).then_some(banner_url),
+                    });
                 }
             }
             _ => {}
@@ -180,6 +237,24 @@ fn validate(value: &str, limit: usize, message: &'static str) -> Result<(), Chat
         return Err(ChatError::Invalid(message));
     }
     Ok(())
+}
+
+fn validate_media_url(
+    value: &str,
+    limit: usize,
+    message: &'static str,
+) -> Result<Option<String>, ChatError> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if value.chars().count() > limit || value.contains('\0') {
+        return Err(ChatError::Invalid(message));
+    }
+    if !(value.starts_with("https://") || value.starts_with("http://")) {
+        return Err(ChatError::Invalid(message));
+    }
+    Ok(Some(value.to_owned()))
 }
 
 fn encode(value: &str) -> String {

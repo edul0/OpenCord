@@ -8,9 +8,18 @@ const author = document.getElementById("author");
 const historyPanel = document.getElementById("history");
 const composer = author.form;
 const messageField = composer.elements.text;
+const avatarField = composer.elements.avatar;
+const bannerField = composer.elements.banner;
 const draftKey = `orbit-draft:${historyPanel.dataset.url}`;
+const avatarKey = "orbit-avatar";
+const bannerKey = "orbit-banner";
 const authorError = document.getElementById("author-error");
 const messageError = document.getElementById("message-error");
+const profileDialog = document.getElementById("profile-dialog");
+const profileForm = document.getElementById("profile-form");
+const profileAvatar = document.getElementById("profile-avatar");
+const profileBanner = document.getElementById("profile-banner");
+const profileError = document.getElementById("profile-error");
 const connectionStatus = document.getElementById("connection-status");
 const localStatus = connectionStatus?.closest(".local");
 
@@ -21,6 +30,36 @@ function hasVisibleText(value) {
 function showFieldError(field, target, message) {
   field.setCustomValidity(message);
   if (target) target.textContent = message;
+}
+
+function validateMediaUrl(value) {
+  if (!value) return true;
+  return /^https?:\/\/\S+$/u.test(value);
+}
+
+function profileValues() {
+  return {
+    avatar: profileAvatar?.value.trim() || "",
+    banner: profileBanner?.value.trim() || "",
+  };
+}
+
+function syncProfileFields() {
+  const { avatar, banner } = profileValues();
+  avatarField.value = avatar;
+  bannerField.value = banner;
+}
+
+function validateProfile() {
+  const { avatar, banner } = profileValues();
+  if (!validateMediaUrl(avatar) || !validateMediaUrl(banner)) {
+    if (profileError) {
+      profileError.textContent = "Use links começando com http:// ou https:// para avatar e banner.";
+    }
+    return false;
+  }
+  if (profileError) profileError.textContent = "";
+  return true;
 }
 
 function validateComposer() {
@@ -45,9 +84,14 @@ function setConnection(state, label) {
 try {
   author.value = sessionStorage.getItem("orbit-author") || author.value;
   messageField.value = sessionStorage.getItem(draftKey) || messageField.value;
+  if (profileAvatar) profileAvatar.value = sessionStorage.getItem(avatarKey) || "";
+  if (profileBanner) profileBanner.value = sessionStorage.getItem(bannerKey) || "";
+  syncProfileFields();
   author.form.addEventListener("submit", () => {
     sessionStorage.setItem("orbit-author", author.value);
     sessionStorage.removeItem(draftKey);
+    sessionStorage.setItem(avatarKey, avatarField.value);
+    sessionStorage.setItem(bannerKey, bannerField.value);
   });
   messageField.addEventListener("input", () => sessionStorage.setItem(draftKey, messageField.value));
 } catch {
@@ -61,10 +105,26 @@ composer.elements.text.addEventListener("keydown", (event) => {
 });
 composer.addEventListener("submit", (event) => {
   validateComposer();
+  if (!validateProfile()) event.preventDefault();
+  syncProfileFields();
   if (!composer.reportValidity()) event.preventDefault();
 });
 author.addEventListener("input", validateComposer);
 messageField.addEventListener("input", validateComposer);
+if (profileForm && profileDialog) {
+  profileForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!validateProfile()) return;
+    syncProfileFields();
+    try {
+      sessionStorage.setItem(avatarKey, avatarField.value);
+      sessionStorage.setItem(bannerKey, bannerField.value);
+    } catch {
+      // Profile can still be used for this session without storage.
+    }
+    profileDialog.close();
+  });
+}
 validateComposer();
 messageField.focus();
 historyPanel.scrollTop = historyPanel.scrollHeight;
