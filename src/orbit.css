@@ -55,3 +55,26 @@ dialog input { display: block; width: 100%; margin-top: 7px; }
   .sidebar header { font-size: 13px; }
   .compose-row { flex-wrap: wrap; }
 }
+
+#call { padding: 8px 12px; border-bottom: 1px solid #3e3e48; }
+.call-controls, .call-media { display: flex; flex-wrap: wrap; gap: 6px; }
+.call-controls button { background: #383843; color: inherit; padding: 7px 10px; border-radius: 7px; }
+.call-controls button[aria-pressed=true], #join-call:not(:disabled) { background: #5151c4; }
+.call-controls button:disabled { opacity: .55; cursor: default; }
+#call-status, #send-status { font-size: .85rem; color: #dedee8; margin: 6px 0; }
+#call-status:empty, #send-status:empty { display: none; }
+.call-media video { width: min(100%, 350px); max-height: 28dvh; background: #16161b; }
+.call-media #local-video { width: min(100%, 155px); max-height: 14dvh; }
+@media (max-width: 650px) {
+  #call { padding: 6px; }
+  .call-controls button { font-size: .8rem; padding: 5px 7px; }
+}
+
+body.login { display: grid; grid-template-columns: 1fr; place-items: center; padding: 20px; }
+.login main { width: min(100%, 360px); }
+.login form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.login input { display: block; max-width: 100%; margin-top: 6px; }
+
+#remote-media { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; max-height: 28dvh; overflow: auto; }
+#remote-media:empty { display: none; }
+#remote-media video { width: min(100%, 200px); max-height: 22dvh; }

@@ -1,2 +1,5 @@
 /target/
 /orbit.log
+
+/desktop/node_modules/
+/desktop/dist/

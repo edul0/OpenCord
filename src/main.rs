@@ -1,162 +1,253 @@
+mod access;
+mod calls;
 mod model;
 mod view;
 
+use axum::{
+    extract::{DefaultBodyLimit, Form, Path, Request, State},
+    http::{header, HeaderValue, Method, StatusCode},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Redirect, Response},
+    routing::{get, post},
+    Router,
+};
 use model::Chat;
-use std::collections::HashMap;
-use std::env;
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    env, io,
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+};
 
-const ADDRESS: &str = "127.0.0.1:8787";
+#[derive(Clone)]
+struct App {
+    chat: Arc<Mutex<Chat>>,
+    calls: calls::Calls,
+    access: access::Access,
+    origin: Arc<str>,
+}
 
-fn main() -> io::Result<()> {
-    let listener = TcpListener::bind(ADDRESS)?;
-    let mut chat = Chat::open(env::args_os().nth(1).unwrap_or_else(|| "orbit.log".into()))?;
-    println!("Orbit Chat: http://{ADDRESS}");
-    for incoming in listener.incoming() {
-        let mut stream = incoming?;
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-        if let Err(error) = handle(&mut stream, &mut chat) {
-            eprintln!("Conexão encerrada: {error}");
-        }
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bind: SocketAddr = env::var("VISCALL_BIND")
+        .unwrap_or_else(|_| "127.0.0.1:8787".into())
+        .parse()?;
+    if !bind.ip().is_loopback() {
+        return Err(
+            io::Error::other("O Viscall deve escutar em loopback atrás do proxy HTTPS.").into(),
+        );
     }
+    let local_origin = format!("http://{bind}");
+    let origin = env::var("VISCALL_ORIGIN").unwrap_or_else(|_| local_origin.clone());
+    let origin_uri: axum::http::Uri = origin.parse()?;
+    if origin_uri.authority().is_none()
+        || origin_uri
+            .path_and_query()
+            .is_some_and(|value| value.as_str() != "/")
+        || origin.ends_with('/')
+        || origin.contains('@')
+    {
+        return Err(io::Error::other("VISCALL_ORIGIN deve conter apenas esquema e host.").into());
+    }
+    let path = env::args_os()
+        .nth(1)
+        .or_else(|| env::var_os("VISCALL_DATA"))
+        .unwrap_or_else(|| "orbit.log".into());
+    let app = App {
+        chat: Arc::new(Mutex::new(Chat::open(path)?)),
+        calls: calls::Calls::from_env()?,
+        access: access::Access::from_env(&origin, &local_origin)?,
+        origin: Arc::from(origin.as_str()),
+    };
+    let router = Router::new()
+        .route("/login", get(access::login_page).post(access::login))
+        .route("/", get(|| async { Redirect::to("/c/0/0") }))
+        .route("/c/{server}/{channel}", get(page))
+        .route("/history/{server}/{channel}", get(history))
+        .route("/server", post(change))
+        .route("/channel", post(change))
+        .route("/message", post(change))
+        .route("/call/{server}/{channel}", get(calls::upgrade))
+        .route("/ice", get(calls::ice))
+        .route(
+            "/orbit.css",
+            get(|| async { asset("text/css", include_str!("orbit.css")) }),
+        )
+        .route(
+            "/orbit.js",
+            get(|| async { asset("text/javascript", include_str!("orbit.js")) }),
+        )
+        .route(
+            "/call.js",
+            get(|| async { asset("text/javascript", include_str!("call.js")) }),
+        )
+        .route(
+            "/sw.js",
+            get(|| async { asset("text/javascript", include_str!("sw.js")) }),
+        )
+        .route(
+            "/manifest.webmanifest",
+            get(|| async {
+                asset(
+                    "application/manifest+json",
+                    include_str!("manifest.webmanifest"),
+                )
+            }),
+        )
+        .route(
+            "/icon-192.png",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/png")],
+                    &include_bytes!("icon-192.png")[..],
+                )
+            }),
+        )
+        .route(
+            "/icon-512.png",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/png")],
+                    &include_bytes!("icon-512.png")[..],
+                )
+            }),
+        )
+        .layer(DefaultBodyLimit::max(32768))
+        .layer(middleware::from_fn_with_state(app.clone(), protect))
+        .with_state(app);
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    println!("Viscall: {origin}");
+    axum::serve(listener, router).await?;
     Ok(())
 }
 
-fn respond(stream: &mut TcpStream, status: &str, mime: &str, body: &str, extra: &str) -> io::Result<()> {
-    write!(
-        stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {mime}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'\r\nConnection: close\r\n{extra}\r\n{body}",
-        body.len()
-    )
-}
-
-fn error(stream: &mut TcpStream, status: &str, message: &str) -> io::Result<()> {
-    respond(stream, status, "text/plain", message, "")
-}
-
-fn redirect(stream: &mut TcpStream, path: &str) -> io::Result<()> {
-    respond(stream, "303 See Other", "text/plain", "", &format!("Location: {path}\r\n"))
-}
-
-fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
-    let mut reader = BufReader::new(&mut *stream);
-    let mut line = String::new();
-    reader.by_ref().take(8193).read_line(&mut line)?;
-    let mut request = line.split_whitespace();
-    let (Some(method), Some(path)) = (request.next(), request.next()) else {
-        return Ok(());
+async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+    let origin = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok());
+    let expected_host = app.origin.split_once("://").map(|(_, host)| host);
+    let local_alias = &*app.origin == "http://127.0.0.1:8787" && host == Some("localhost:8787");
+    let expected_origin = if local_alias {
+        "http://localhost:8787"
+    } else {
+        &app.origin
     };
-    let (method, path) = (method.to_owned(), path.to_owned());
-    let mut headers = HashMap::new();
-    let mut total = line.len();
-    loop {
-        line.clear();
-        let size = reader.by_ref().take(8193).read_line(&mut line)?;
-        total += size;
-        if total > 8192 {
-            return error(stream, "431 Request Header Fields Too Large", "Cabeçalho grande demais.");
-        }
-        if line == "\r\n" || line == "\n" {
-            break;
-        }
-        let Some((key, value)) = line.trim_end().split_once(':') else {
-            return error(stream, "400 Bad Request", "Cabeçalho inválido.");
-        };
-        headers.insert(key.to_ascii_lowercase(), value.trim().to_owned());
+    let writes = req.method() == Method::POST || req.uri().path().starts_with("/call/");
+    if host.is_none()
+        || (host != expected_host && !local_alias)
+        || (writes && origin != Some(expected_origin))
+    {
+        return (StatusCode::FORBIDDEN, "Endereço ou origem inválida.").into_response();
     }
-    let host = headers.get("host").map(String::as_str);
-    if !matches!(host, Some("127.0.0.1:8787" | "localhost:8787")) {
-        return error(stream, "403 Forbidden", "Abra o endereço local exibido no terminal.");
-    }
-    if method == "GET" {
-        let (mime, body) = match path.as_str() {
-            "/" => return redirect(stream, "/c/0/0"),
-            "/orbit.css" => ("text/css", include_str!("orbit.css").to_owned()),
-            "/orbit.js" => ("text/javascript", include_str!("orbit.js").to_owned()),
-            _ => {
-                let Some((kind, server, channel)) = route(&path) else {
-                    return error(stream, "404 Not Found", "Página inexistente.");
-                };
-                let Some(room) = chat.servers.get(server).and_then(|s| s.channels.get(channel)) else {
-                    return error(stream, "404 Not Found", "Canal inexistente.");
-                };
-                let page = if kind == "history" {
-                    view::history(room)
-                } else {
-                    view::page(chat, server, channel)
-                };
-                ("text/html", page)
+    let scheme = if expected_origin.starts_with("https://") {
+        "wss"
+    } else {
+        "ws"
+    };
+    let policy = format!(
+        "default-src 'self'; connect-src 'self' {scheme}://{}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+        host.unwrap(),
+    );
+    let public = matches!(
+        req.uri().path(),
+        "/login" | "/orbit.css" | "/manifest.webmanifest" | "/icon-192.png" | "/icon-512.png"
+    );
+    let mut response = if public || app.access.permits(req.headers()) {
+        next.run(req).await
+    } else if req.method() == Method::GET
+        && req
+            .headers()
+            .get("sec-fetch-mode")
+            .is_some_and(|value| value == "navigate")
+    {
+        Redirect::to("/login").into_response()
+    } else {
+        (StatusCode::UNAUTHORIZED, "Entre no Viscall para continuar.").into_response()
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_str(&policy).unwrap(),
+    );
+    response
+}
+
+fn asset(mime: &'static str, body: &'static str) -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, mime)], body)
+}
+
+type Room = (usize, usize);
+type Failure = (StatusCode, &'static str);
+const MISSING: Failure = (StatusCode::NOT_FOUND, "Canal inexistente.");
+
+async fn page(
+    State(app): State<App>,
+    Path((server, channel)): Path<Room>,
+) -> Result<Html<String>, Failure> {
+    let chat = app.chat.lock().unwrap();
+    chat.channel(server, channel).ok_or(MISSING)?;
+    Ok(Html(view::page(&chat, server, channel)))
+}
+
+async fn history(
+    State(app): State<App>,
+    Path((server, channel)): Path<Room>,
+) -> Result<Html<String>, Failure> {
+    let chat = app.chat.lock().unwrap();
+    let room = chat.channel(server, channel).ok_or(MISSING)?;
+    Ok(Html(view::history(room)))
+}
+
+async fn change(
+    State(app): State<App>,
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+    Form(fields): Form<HashMap<String, String>>,
+) -> Result<Response, Failure> {
+    let path = uri.path().to_owned();
+    let background_send = path == "/message"
+        && headers
+            .get(header::ACCEPT)
+            .is_some_and(|value| value == "application/json");
+    let result = tokio::task::spawn_blocking(move || {
+        let field = |key| fields.get(key).map(String::as_str).unwrap_or("").trim();
+        let id = |key| field(key).parse::<usize>().ok();
+        let mut chat = app.chat.lock().unwrap();
+        match (path.as_str(), id("server"), id("channel")) {
+            ("/server", _, _) => chat.create_server(field("name")),
+            ("/channel", Some(server), _) => chat.create_channel(server, field("name")),
+            ("/message", Some(server), Some(channel)) => {
+                chat.send(server, channel, field("author"), field("text"))
             }
-        };
-        return respond(stream, "200 OK", mime, &body, "");
-    }
-    if method != "POST" {
-        return error(stream, "405 Method Not Allowed", "Método inválido.");
-    }
-    let origin = headers.get("origin").map(String::as_str);
-    if origin != host.map(|host| format!("http://{host}")).as_deref() {
-        return error(stream, "403 Forbidden", "Origem inválida.");
-    }
-    let size = headers.get("content-length").and_then(|size| size.parse::<usize>().ok());
-    let Some(size @ 1..=32768) = size else {
-        return error(stream, "400 Bad Request", "Formulário vazio ou grande demais.");
-    };
-    let mut body = vec![0; size];
-    reader.read_exact(&mut body)?;
-    let Ok(body) = std::str::from_utf8(&body) else {
-        return error(stream, "400 Bad Request", "Formulário inválido.");
-    };
-    let fields: HashMap<_, _> = body.split('&').filter_map(|field| {
-        let (key, value) = field.split_once('=')?;
-        Some((key, decode(value)?))
-    }).collect();
-    let field = |key| fields.get(key).map(String::as_str).unwrap_or("").trim();
-    let id = |key| field(key).parse::<usize>().ok();
-    let result = match (path.as_str(), id("server"), id("channel")) {
-        ("/server", _, _) => chat.create_server(field("name")),
-        ("/channel", Some(server), _) => chat.create_channel(server, field("name")),
-        ("/message", Some(server), Some(channel)) => {
-            chat.send(server, channel, field("author"), field("text"))
+            _ => Err(model::ChatError::Invalid("Formulário inválido.")),
         }
-        _ => return error(stream, "404 Not Found", "Ação inexistente."),
-    };
+    })
+    .await
+    .map_err(|error| storage_error(io::Error::other(error)))?;
     match result {
-        Ok((server, channel)) => redirect(stream, &format!("/c/{server}/{channel}")),
-        Err(model::ChatError::Invalid(message)) => error(stream, "400 Bad Request", message),
-        Err(model::ChatError::Storage(error_value)) => {
-            eprintln!("Falha ao gravar: {error_value}");
-            error(stream, "500 Internal Server Error", "Falha ao salvar a alteração.")
+        Ok(_) if background_send => Ok(StatusCode::NO_CONTENT.into_response()),
+        Ok((server, channel)) => {
+            Ok(Redirect::to(&format!("/c/{server}/{channel}")).into_response())
         }
+        Err(model::ChatError::Invalid(message)) => Err((StatusCode::BAD_REQUEST, message)),
+        Err(model::ChatError::Storage(error)) => Err(storage_error(error)),
     }
 }
 
-fn route(path: &str) -> Option<(&str, usize, usize)> {
-    let mut parts = path.strip_prefix('/')?.split('/');
-    let kind = parts.next()?;
-    if !matches!(kind, "c" | "history") {
-        return None;
-    }
-    let server = parts.next()?.parse().ok()?;
-    let channel = parts.next()?.parse().ok()?;
-    parts.next().is_none().then_some((kind, server, channel))
-}
-
-fn decode(value: &str) -> Option<String> {
-    let mut bytes = value.bytes();
-    let mut decoded = Vec::new();
-    while let Some(byte) = bytes.next() {
-        decoded.push(match byte {
-            b'+' => b' ',
-            b'%' => {
-                let high = (bytes.next()? as char).to_digit(16)?;
-                let low = (bytes.next()? as char).to_digit(16)?;
-                (high * 16 + low) as u8
-            }
-            other => other,
-        });
-    }
-    String::from_utf8(decoded).ok()
+fn storage_error(error: io::Error) -> Failure {
+    eprintln!("Falha ao gravar: {error}");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Falha ao salvar a alteração.",
+    )
 }

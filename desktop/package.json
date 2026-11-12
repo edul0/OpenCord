@@ -1,0 +1,28 @@
+{
+  "name": "viscall",
+  "version": "0.2.0",
+  "description": "Viscall para Windows",
+  "author": "Vistall",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:windows": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "br.com.vistall.viscall",
+    "productName": "Viscall",
+    "files": [
+      "main.cjs"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "artifactName": "Viscall-${version}-windows-${arch}.${ext}"
+  }
+}
