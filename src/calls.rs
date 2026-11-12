@@ -140,17 +140,15 @@ fn event(value: Value) -> Message {
 pub async fn upgrade(
     State(app): State<App>,
     Path(room): Path<Room>,
+    headers: axum::http::HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<Response, Failure> {
-    app.chat
-        .lock()
-        .unwrap()
-        .channel(room.0, room.1)
-        .ok_or(MISSING)?;
+    let profile = crate::profiles::identity(&headers);
+    check_access(&app, room, profile.as_deref())?;
     Ok(ws
         .max_message_size(32 * 1024)
         .max_frame_size(32 * 1024)
-        .on_upgrade(move |socket| serve(socket, app.calls, room)))
+        .on_upgrade(move |socket| serve(socket, app, room, profile)))
 }
 
 async fn send(socket: &mut WebSocket, message: Message) -> bool {
@@ -160,8 +158,17 @@ async fn send(socket: &mut WebSocket, message: Message) -> bool {
     )
 }
 
-async fn serve(mut socket: WebSocket, calls: Calls, room: Room) {
-    let Some(mut peer) = calls.join(room) else {
+fn check_access(app: &App, room: Room, profile: Option<&str>) -> Result<(), Failure> {
+    let chat = app.chat.lock().unwrap();
+    crate::permitted(&chat, room, profile)?;
+    chat.channel(room.0, room.1)
+        .filter(|channel| channel.kind == crate::model::ChannelKind::Voice)
+        .ok_or(MISSING)?;
+    Ok(())
+}
+
+async fn serve(mut socket: WebSocket, app: App, room: Room, profile: Option<String>) {
+    let Some(mut peer) = app.calls.join(room) else {
         send(
             &mut socket,
             event(json!({ "type": "full", "limit": MAX_PARTICIPANTS })),
@@ -187,6 +194,7 @@ async fn serve(mut socket: WebSocket, calls: Calls, room: Room) {
                 if !send(&mut socket, message).await { break; }
             },
             _ = heartbeat.tick() => {
+                if check_access(&app, room, profile.as_deref()).is_err() { break; }
                 if awaiting_pong || !send(&mut socket, Message::Ping(Default::default())).await { break; }
                 awaiting_pong = true;
             },

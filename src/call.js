@@ -7,6 +7,14 @@ const preview = document.getElementById("local-video");
 const mediaButtons = [...callPanel.querySelectorAll("[data-media]")];
 let activeCall;
 
+function syncCallPanel() {
+  const voice = document.getElementById("channel-content").dataset.voice === "true";
+  callPanel.hidden = !voice && !activeCall;
+  const label = document.getElementById("active-voice");
+  label.hidden = !activeCall;
+  label.textContent = activeCall ? "Canal de voz: " + activeCall.name : "";
+}
+
 const kinds = ["audio", "video"];
 const capture = {
   mic: () => navigator.mediaDevices.getUserMedia({ audio: true }),
@@ -62,6 +70,7 @@ function endCall(message) {
   leaveButton.hidden = true;
   for (const button of mediaButtons) button.disabled = true;
   statusLabel.textContent = message;
+  syncCallPanel();
 }
 
 function current(call, peer) {
@@ -162,8 +171,10 @@ joinButton.addEventListener("click", async () => {
     statusLabel.textContent = "Use um navegador compatível em HTTPS para entrar na chamada.";
     return;
   }
-  const call = { tracks: {}, peers: new Map() };
+  const call = { tracks: {}, peers: new Map(), name: callPanel.dataset.name };
+  const path = callPanel.dataset.url;
   activeCall = call;
+  syncCallPanel();
   joinButton.disabled = true;
   leaveButton.hidden = false;
   statusLabel.textContent = "Entrando na chamada…";
@@ -172,7 +183,7 @@ joinButton.addEventListener("click", async () => {
     if (!response.ok) throw new Error("ICE indisponível");
     call.config = await response.json();
     if (activeCall !== call) return;
-    const url = new URL(callPanel.dataset.url, location.href);
+    const url = new URL(path, location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = call.socket = new WebSocket(url);
     socket.onopen = () => { if (activeCall === call) updateCall(call); };

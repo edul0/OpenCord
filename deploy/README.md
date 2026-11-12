@@ -10,7 +10,7 @@ Use uma máquina Linux disponível 24 horas, com armazenamento persistente. Uma 
 4. Execute `sudo systemctl daemon-reload` e `sudo systemctl enable --now viscall`. O diretório persistente será `/var/lib/viscall`. Para importar dados anteriores, pare o serviço, copie o `orbit.log` para esse diretório e ajuste o proprietário para `viscall:viscall` antes de iniciar.
 5. Inclua o bloco de `deploy/Caddyfile` na configuração do Caddy e recarregue o serviço. Ele termina TLS e encaminha HTTP e WebSocket. Verifique HTTPS, login, chat em duas sessões e uma chamada entre Wi-Fi e rede móvel. Teste também um reinício com uma mensagem já confirmada. [Caddy e HTTPS automático](https://caddyserver.com/docs/automatic-https). [Proxy reverso do Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy).
 
-O login usa uma chave compartilhada e uma sessão de sete dias. Todos os participantes têm acesso aos mesmos dados. O armazenamento e a sinalização são de uma única instância. O histórico é mantido em memória e a visualização carrega o histórico inteiro do canal. Esse modelo atende ao piloto e limita o volume e o número de usuários que a instalação suporta.
+O login usa uma chave compartilhada e uma sessão de sete dias. O login dá acesso ao piloto. O proprietário de um servidor novo pode restringir canais por cargo. O perfil e seus cargos dependem da identidade guardada no navegador. O armazenamento e a sinalização são de uma única instância. O histórico é mantido em memória e a visualização carrega o histórico inteiro do canal. Esse modelo atende ao piloto e limita o volume e o número de usuários que a instalação suporta.
 
 ## Persistência e backup
 

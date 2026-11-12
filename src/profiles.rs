@@ -1,0 +1,144 @@
+use axum::{
+    extract::{Form, Path, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::IntoResponse,
+    Json,
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::json;
+use sha1::{Digest, Sha1};
+use std::collections::HashMap;
+
+use crate::{
+    model::{ChatError, Profile},
+    storage_error, App, Failure,
+};
+
+const MISSING: Failure = (StatusCode::NOT_FOUND, "Perfil inexistente.");
+
+fn secret(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get("x-viscall-profile")
+        .and_then(|value| value.to_str().ok())
+        .or_else(|| {
+            headers
+                .get(header::COOKIE)?
+                .to_str()
+                .ok()?
+                .split(';')
+                .find_map(|cookie| cookie.trim().strip_prefix("viscall_profile="))
+        })
+}
+
+pub fn identity(headers: &HeaderMap) -> Option<String> {
+    let secret = secret(headers)?;
+    (secret.len() == 64 && secret.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| format!("{:x}", Sha1::digest(secret.as_bytes())))
+}
+
+pub async fn own(State(app): State<App>, headers: HeaderMap) -> impl IntoResponse {
+    let chat = app.chat.lock().unwrap();
+    let id = identity(&headers);
+    let profile = id.as_ref().and_then(|id| chat.profiles.get(id));
+    Json(profile.map(|profile| public_json(id.as_deref().unwrap(), profile)))
+}
+
+pub async fn show(
+    State(app): State<App>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, Failure> {
+    let chat = app.chat.lock().unwrap();
+    let profile = chat.profiles.get(&id).ok_or(MISSING)?;
+    Ok(Json(public_json(&id, profile)))
+}
+
+fn public_json(id: &str, profile: &Profile) -> serde_json::Value {
+    json!({ "name": profile.name, "bio": profile.bio, "color": profile.color,
+        "banner": (!profile.banner.is_empty()).then(|| format!("/profile/{id}/banner")) })
+}
+
+pub async fn banner(
+    State(app): State<App>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, Failure> {
+    let chat = app.chat.lock().unwrap();
+    let profile = chat
+        .profiles
+        .get(&id)
+        .filter(|profile| !profile.banner.is_empty())
+        .ok_or(MISSING)?;
+    let image = STANDARD.decode(&profile.banner).map_err(|_| MISSING)?;
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], image))
+}
+
+pub async fn save(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Form(mut fields): Form<HashMap<String, String>>,
+) -> Result<impl IntoResponse, Failure> {
+    let id =
+        identity(&headers).ok_or((StatusCode::BAD_REQUEST, "Identificação do perfil inválida."))?;
+    let name = fields.remove("name").unwrap_or_default().trim().to_owned();
+    let bio = fields.remove("bio").unwrap_or_default().trim().to_owned();
+    let color = fields.remove("color").unwrap_or_default();
+    let banner = fields.remove("banner").unwrap_or_default();
+    let valid_color = color.len() == 7
+        && color.starts_with('#')
+        && color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit);
+    if name.is_empty() || name.chars().count() > 32 || bio.chars().count() > 190 || !valid_color {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Confira o nome, a bio e a cor do perfil.",
+        ));
+    }
+    if !matches!(banner.as_str(), "" | "keep") {
+        let image = STANDARD
+            .decode(&banner)
+            .map_err(|_| (StatusCode::BAD_REQUEST, "Banner inválido."))?;
+        if image.len() > 120_000
+            || !image.starts_with(&[0xff, 0xd8, 0xff])
+            || !image.ends_with(&[0xff, 0xd9])
+        {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Use uma imagem JPEG de até 120 KB.",
+            ));
+        }
+    }
+    let app_origin_https = app.origin.starts_with("https://");
+    tokio::task::spawn_blocking(move || {
+        let mut chat = app.chat.lock().unwrap();
+        let banner = if banner == "keep" {
+            chat.profiles
+                .get(&id)
+                .map(|profile| profile.banner.clone())
+                .unwrap_or_default()
+        } else {
+            banner
+        };
+        chat.save_profile(
+            id,
+            Profile {
+                name,
+                bio,
+                color,
+                banner,
+            },
+        )
+    })
+    .await
+    .map_err(|error| storage_error(std::io::Error::other(error)))?
+    .map_err(|error| match error {
+        ChatError::Storage(error) => storage_error(error),
+        ChatError::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+    })?;
+    let secure = if app_origin_https { "; Secure" } else { "" };
+    let cookie = format!(
+        "viscall_profile={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict{secure}",
+        secret(&headers).unwrap()
+    );
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, HeaderValue::from_str(&cookie).unwrap())],
+    ))
+}

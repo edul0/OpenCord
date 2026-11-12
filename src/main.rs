@@ -1,6 +1,8 @@
 mod access;
 mod calls;
+mod manage_view;
 mod model;
+mod profiles;
 mod view;
 
 use axum::{
@@ -11,7 +13,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use model::Chat;
+use model::{ChannelKind, Chat};
 use std::{
     collections::HashMap,
     env, io,
@@ -66,9 +68,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/history/{server}/{channel}", get(history))
         .route("/server", post(change))
         .route("/channel", post(change))
+        .route("/manage", post(change))
         .route("/message", post(change))
         .route("/call/{server}/{channel}", get(calls::upgrade))
         .route("/ice", get(calls::ice))
+        .route("/profile/me", get(profiles::own))
+        .route("/profile/{id}", get(profiles::show))
+        .route("/profile/{id}/banner", get(profiles::banner))
+        .route(
+            "/profile",
+            post(profiles::save).layer(DefaultBodyLimit::max(524288)),
+        )
         .route(
             "/orbit.css",
             get(|| async { asset("text/css", include_str!("orbit.css")) }),
@@ -76,6 +86,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route(
             "/orbit.js",
             get(|| async { asset("text/javascript", include_str!("orbit.js")) }),
+        )
+        .route(
+            "/profile.js",
+            get(|| async { asset("text/javascript", include_str!("profile.js")) }),
         )
         .route(
             "/call.js",
@@ -188,23 +202,44 @@ fn asset(mime: &'static str, body: &'static str) -> impl IntoResponse {
 
 type Room = (usize, usize);
 type Failure = (StatusCode, &'static str);
+const DENIED: Failure = (StatusCode::FORBIDDEN, "Você não tem acesso a este canal.");
 const MISSING: Failure = (StatusCode::NOT_FOUND, "Canal inexistente.");
+
+fn permitted(chat: &Chat, (server, channel): Room, profile: Option<&str>) -> Result<(), Failure> {
+    let room = chat.channel(server, channel).ok_or(MISSING)?;
+    if chat.servers[server].permits(room, profile) {
+        Ok(())
+    } else {
+        Err(DENIED)
+    }
+}
 
 async fn page(
     State(app): State<App>,
     Path((server, channel)): Path<Room>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Html<String>, Failure> {
     let chat = app.chat.lock().unwrap();
-    chat.channel(server, channel).ok_or(MISSING)?;
-    Ok(Html(view::page(&chat, server, channel)))
+    let profile = profiles::identity(&headers);
+    permitted(&chat, (server, channel), profile.as_deref())?;
+    Ok(Html(view::page(&chat, server, channel, profile.as_deref())))
 }
 
 async fn history(
     State(app): State<App>,
     Path((server, channel)): Path<Room>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Html<String>, Failure> {
     let chat = app.chat.lock().unwrap();
-    let room = chat.channel(server, channel).ok_or(MISSING)?;
+    permitted(
+        &chat,
+        (server, channel),
+        profiles::identity(&headers).as_deref(),
+    )?;
+    let room = chat
+        .channel(server, channel)
+        .filter(|room| room.kind == ChannelKind::Text)
+        .ok_or(MISSING)?;
     Ok(Html(view::history(room)))
 }
 
@@ -224,10 +259,44 @@ async fn change(
         let id = |key| field(key).parse::<usize>().ok();
         let mut chat = app.chat.lock().unwrap();
         match (path.as_str(), id("server"), id("channel")) {
-            ("/server", _, _) => chat.create_server(field("name")),
-            ("/channel", Some(server), _) => chat.create_channel(server, field("name")),
+            ("/server", _, _) => {
+                let owner =
+                    profiles::identity(&headers).filter(|id| chat.profiles.contains_key(id));
+                match owner {
+                    Some(owner) => chat.create_server(field("name"), Some(owner)),
+                    None => Err(model::ChatError::Invalid(
+                        "Salve seu perfil antes de criar um servidor.",
+                    )),
+                }
+            }
+            ("/manage", Some(server), _) => {
+                chat.configure(server, profiles::identity(&headers).as_deref(), &fields)
+            }
+            ("/channel", Some(server), _)
+                if chat.servers.get(server).is_some_and(|room| {
+                    room.can_create_channel(profiles::identity(&headers).as_deref())
+                }) =>
+            {
+                match field("kind") {
+                    "" | "text" => chat.create_channel(server, field("name"), ChannelKind::Text),
+                    "voice" => chat.create_channel(server, field("name"), ChannelKind::Voice),
+                    _ => Err(model::ChatError::Invalid("Tipo de canal inválido.")),
+                }
+            }
             ("/message", Some(server), Some(channel)) => {
-                chat.send(server, channel, field("author"), field("text"))
+                let profile =
+                    profiles::identity(&headers).filter(|id| chat.profiles.contains_key(id));
+                if permitted(&chat, (server, channel), profile.as_deref()).is_err() {
+                    return Err(model::ChatError::Invalid(
+                        "Você não tem acesso a este canal.",
+                    ));
+                }
+                let author = profile
+                    .as_ref()
+                    .and_then(|id| chat.profiles.get(id))
+                    .map(|profile| profile.name.clone())
+                    .unwrap_or_else(|| field("author").to_owned());
+                chat.send(server, channel, &author, field("text"), profile)
             }
             _ => Err(model::ChatError::Invalid("Formulário inválido.")),
         }
