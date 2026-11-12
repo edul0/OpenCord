@@ -5,20 +5,53 @@ for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());
 }
 const author = document.getElementById("author");
+const historyPanel = document.getElementById("history");
+const composer = author.form;
+const messageField = composer.elements.text;
+const draftKey = `orbit-draft:${historyPanel.dataset.url}`;
+
+function hasVisibleText(value) {
+  return /\S/u.test(value);
+}
+
+function validateComposer() {
+  if (!hasVisibleText(author.value)) {
+    author.setCustomValidity("Use de 1 a 32 caracteres no nome.");
+  } else {
+    author.setCustomValidity("");
+  }
+  if (!hasVisibleText(messageField.value)) {
+    messageField.setCustomValidity("Use de 1 a 2000 caracteres na mensagem.");
+  } else {
+    messageField.setCustomValidity("");
+  }
+}
+
 try {
   author.value = sessionStorage.getItem("orbit-author") || author.value;
-  author.form.addEventListener("submit", () => sessionStorage.setItem("orbit-author", author.value));
+  messageField.value = sessionStorage.getItem(draftKey) || messageField.value;
+  author.form.addEventListener("submit", () => {
+    sessionStorage.setItem("orbit-author", author.value);
+    sessionStorage.removeItem(draftKey);
+  });
+  messageField.addEventListener("input", () => sessionStorage.setItem(draftKey, messageField.value));
 } catch {
   // The form can still send messages if browser storage is disabled.
 }
-const composer = author.form;
 composer.elements.text.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     composer.requestSubmit();
   }
 });
-const historyPanel = document.getElementById("history");
+composer.addEventListener("submit", (event) => {
+  validateComposer();
+  if (!composer.reportValidity()) event.preventDefault();
+});
+author.addEventListener("input", validateComposer);
+messageField.addEventListener("input", validateComposer);
+validateComposer();
+messageField.focus();
 historyPanel.scrollTop = historyPanel.scrollHeight;
 let previousHistory = null;
 async function refreshHistory() {

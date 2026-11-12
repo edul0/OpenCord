@@ -25,7 +25,13 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn respond(stream: &mut TcpStream, status: &str, mime: &str, body: &str, extra: &str) -> io::Result<()> {
+fn respond(
+    stream: &mut TcpStream,
+    status: &str,
+    mime: &str,
+    body: &str,
+    extra: &str,
+) -> io::Result<()> {
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: {mime}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'\r\nConnection: close\r\n{extra}\r\n{body}",
@@ -38,7 +44,13 @@ fn error(stream: &mut TcpStream, status: &str, message: &str) -> io::Result<()> 
 }
 
 fn redirect(stream: &mut TcpStream, path: &str) -> io::Result<()> {
-    respond(stream, "303 See Other", "text/plain", "", &format!("Location: {path}\r\n"))
+    respond(
+        stream,
+        "303 See Other",
+        "text/plain",
+        "",
+        &format!("Location: {path}\r\n"),
+    )
 }
 
 fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
@@ -57,7 +69,11 @@ fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
         let size = reader.by_ref().take(8193).read_line(&mut line)?;
         total += size;
         if total > 8192 {
-            return error(stream, "431 Request Header Fields Too Large", "Cabeçalho grande demais.");
+            return error(
+                stream,
+                "431 Request Header Fields Too Large",
+                "Cabeçalho grande demais.",
+            );
         }
         if line == "\r\n" || line == "\n" {
             break;
@@ -69,7 +85,11 @@ fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
     }
     let host = headers.get("host").map(String::as_str);
     if !matches!(host, Some("127.0.0.1:8787" | "localhost:8787")) {
-        return error(stream, "403 Forbidden", "Abra o endereço local exibido no terminal.");
+        return error(
+            stream,
+            "403 Forbidden",
+            "Abra o endereço local exibido no terminal.",
+        );
     }
     if method == "GET" {
         let (mime, body) = match path.as_str() {
@@ -80,7 +100,11 @@ fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
                 let Some((kind, server, channel)) = route(&path) else {
                     return error(stream, "404 Not Found", "Página inexistente.");
                 };
-                let Some(room) = chat.servers.get(server).and_then(|s| s.channels.get(channel)) else {
+                let Some(room) = chat
+                    .servers
+                    .get(server)
+                    .and_then(|s| s.channels.get(channel))
+                else {
                     return error(stream, "404 Not Found", "Canal inexistente.");
                 };
                 let page = if kind == "history" {
@@ -100,19 +124,28 @@ fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
     if origin != host.map(|host| format!("http://{host}")).as_deref() {
         return error(stream, "403 Forbidden", "Origem inválida.");
     }
-    let size = headers.get("content-length").and_then(|size| size.parse::<usize>().ok());
+    let size = headers
+        .get("content-length")
+        .and_then(|size| size.parse::<usize>().ok());
     let Some(size @ 1..=32768) = size else {
-        return error(stream, "400 Bad Request", "Formulário vazio ou grande demais.");
+        return error(
+            stream,
+            "400 Bad Request",
+            "Formulário vazio ou grande demais.",
+        );
     };
     let mut body = vec![0; size];
     reader.read_exact(&mut body)?;
     let Ok(body) = std::str::from_utf8(&body) else {
         return error(stream, "400 Bad Request", "Formulário inválido.");
     };
-    let fields: HashMap<_, _> = body.split('&').filter_map(|field| {
-        let (key, value) = field.split_once('=')?;
-        Some((key, decode(value)?))
-    }).collect();
+    let fields: HashMap<_, _> = body
+        .split('&')
+        .filter_map(|field| {
+            let (key, value) = field.split_once('=')?;
+            Some((key, decode(value)?))
+        })
+        .collect();
     let field = |key| fields.get(key).map(String::as_str).unwrap_or("").trim();
     let id = |key| field(key).parse::<usize>().ok();
     let result = match (path.as_str(), id("server"), id("channel")) {
@@ -128,7 +161,11 @@ fn handle(stream: &mut TcpStream, chat: &mut Chat) -> io::Result<()> {
         Err(model::ChatError::Invalid(message)) => error(stream, "400 Bad Request", message),
         Err(model::ChatError::Storage(error_value)) => {
             eprintln!("Falha ao gravar: {error_value}");
-            error(stream, "500 Internal Server Error", "Falha ao salvar a alteração.")
+            error(
+                stream,
+                "500 Internal Server Error",
+                "Falha ao salvar a alteração.",
+            )
         }
     }
 }

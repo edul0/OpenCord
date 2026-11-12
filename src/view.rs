@@ -2,16 +2,29 @@ use crate::model::{Channel, Chat};
 use std::fmt::Write;
 
 fn escape(value: &str) -> String {
-    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-        .replace('"', "&quot;").replace('\'', "&#39;")
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 pub fn history(channel: &Channel) -> String {
     let name = escape(&channel.name);
-    let mut html = format!(r##"<div class="welcome"><span>#</span><h1>Bem-vindo a #{name}!</h1><p>Este é o início do canal #{name}.</p></div>"##);
+    let mut html = format!(
+        r##"<div class="welcome"><span>#</span><h1>Bem-vindo a #{name}!</h1><p>Este é o início do canal #{name}.</p></div>"##
+    );
     for message in &channel.messages {
         let author = escape(&message.author);
-        let initial = escape(&message.author.chars().take(1).collect::<String>().to_uppercase());
+        let initial = escape(
+            &message
+                .author
+                .chars()
+                .take(1)
+                .collect::<String>()
+                .to_uppercase(),
+        );
         let text = escape(&message.text);
         write!(html, r#"<article><div class="avatar" aria-hidden="true">{initial}</div><div><strong>{author}</strong><p>{text}</p></div></article>"#).unwrap();
     }
@@ -25,19 +38,39 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize) -> String {
     let channel_name = escape(&channel.name);
     let mut servers = String::new();
     for (id, server) in chat.servers.iter().enumerate() {
-        let current = if id == server_id { r#" aria-current="true""# } else { "" };
+        let current = if id == server_id {
+            r#" aria-current="true""#
+        } else {
+            ""
+        };
         let name = escape(&server.name);
-        let initials = escape(&server.name.chars().take(2).collect::<String>().to_uppercase());
-        write!(servers, r#"<a href="/c/{id}/0" title="{name}" aria-label="{name}"{current}>{initials}</a>"#).unwrap();
+        let initials = escape(
+            &server
+                .name
+                .chars()
+                .take(2)
+                .collect::<String>()
+                .to_uppercase(),
+        );
+        write!(
+            servers,
+            r#"<a href="/c/{id}/0" title="{name}" aria-label="{name}"{current}>{initials}</a>"#
+        )
+        .unwrap();
     }
     let mut channels = String::new();
     for (id, channel) in server.channels.iter().enumerate() {
-        let current = if id == channel_id { r#" aria-current="page""# } else { "" };
+        let current = if id == channel_id {
+            r#" aria-current="page""#
+        } else {
+            ""
+        };
         let name = escape(&channel.name);
         write!(channels, r##"<a href="/c/{server_id}/{id}"{current}><span aria-hidden="true">#</span> {name}</a>"##).unwrap();
     }
 
-    format!(r##"<!doctype html>
+    format!(
+        r##"<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -90,5 +123,7 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize) -> String {
 </form>
 </dialog>
 </body>
-</html>"##, messages = history(channel))
+</html>"##,
+        messages = history(channel)
+    )
 }
