@@ -66,7 +66,7 @@ impl Calls {
         })
     }
 
-    fn join(&self, room: Room) -> Option<Participant> {
+    fn join(&self, room: Room, identity: Value) -> Option<Participant> {
         let mut rooms = self.rooms.lock().unwrap();
         let peers = rooms.entry(room).or_default();
         if peers.len() >= MAX_PARTICIPANTS {
@@ -74,7 +74,7 @@ impl Calls {
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel(256);
-        let joined = event(json!({ "type": "joined", "peer": id }));
+        let joined = event(json!({ "type": "joined", "peer": id, "identity": identity }));
         for peer in peers.values() {
             let _ = peer.try_send(joined.clone());
         }
@@ -83,6 +83,7 @@ impl Calls {
             calls: self.clone(),
             room,
             id,
+            identity,
             receiver,
         })
     }
@@ -92,6 +93,7 @@ struct Participant {
     calls: Calls,
     room: Room,
     id: usize,
+    identity: Value,
     receiver: Receiver<Message>,
 }
 
@@ -111,6 +113,9 @@ impl Participant {
         if let Some(peer) = rooms.get(&self.room).and_then(|peers| peers.get(&target)) {
             let mut message = json!({ "type": kind, "peer": self.id });
             message[field] = signal[field].clone();
+            if kind == "offer" {
+                message["identity"] = self.identity.clone();
+            }
             let _ = peer.try_send(event(message));
         }
         Some(())
@@ -168,7 +173,13 @@ fn check_access(app: &App, room: Room, profile: Option<&str>) -> Result<(), Fail
 }
 
 async fn serve(mut socket: WebSocket, app: App, room: Room, profile: Option<String>) {
-    let Some(mut peer) = app.calls.join(room) else {
+    let identity = {
+        let chat = app.chat.lock().unwrap();
+        profile.as_ref().and_then(|id| chat.profiles.get(id).map(|profile| (id, profile)))
+            .map(|(id, profile)| json!({ "name": profile.name, "avatar": crate::profiles::avatar_url(id, profile) }))
+            .unwrap_or_else(|| json!({ "name": "Visitante" }))
+    };
+    let Some(mut peer) = app.calls.join(room, identity) else {
         send(
             &mut socket,
             event(json!({ "type": "full", "limit": MAX_PARTICIPANTS })),
@@ -176,6 +187,14 @@ async fn serve(mut socket: WebSocket, app: App, room: Room, profile: Option<Stri
         .await;
         return;
     };
+    if !send(
+        &mut socket,
+        event(json!({ "type": "ready", "identity": peer.identity })),
+    )
+    .await
+    {
+        return;
+    }
     let mut awaiting_pong = false;
     let mut heartbeat = tokio::time::interval(Duration::from_secs(25));
     loop {
@@ -238,14 +257,14 @@ mod tests {
             turn: None,
         };
         let room = (0, 0);
-        let mut first = calls.join(room).unwrap();
-        let mut second = calls.join(room).unwrap();
-        let elsewhere = calls.join((0, 1)).unwrap();
+        let mut first = calls.join(room, json!({"name": "Teste"})).unwrap();
+        let mut second = calls.join(room, json!({"name": "Teste"})).unwrap();
+        let elsewhere = calls.join((0, 1), json!({"name": "Outro"})).unwrap();
         let mut others: Vec<_> = (2..MAX_PARTICIPANTS)
-            .map(|_| calls.join(room).unwrap())
+            .map(|_| calls.join(room, json!({"name": "Teste"})).unwrap())
             .collect();
         assert_eq!(MAX_PARTICIPANTS, 10);
-        assert!(calls.join(room).is_none());
+        assert!(calls.join(room, json!({"name": "Teste"})).is_none());
         while first.receiver.try_recv().is_ok() {}
         while second.receiver.try_recv().is_ok() {}
 
@@ -273,6 +292,6 @@ mod tests {
             serde_json::from_str::<Value>(&message).unwrap()["type"],
             "left"
         );
-        assert!(calls.join(room).is_some());
+        assert!(calls.join(room, json!({"name": "Teste"})).is_some());
     }
 }

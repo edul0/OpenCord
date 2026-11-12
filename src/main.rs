@@ -74,10 +74,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/ice", get(calls::ice))
         .route("/profile/me", get(profiles::own))
         .route("/profile/{id}", get(profiles::show))
-        .route("/profile/{id}/banner", get(profiles::banner))
+        .route("/profile/{id}/{media}", get(profiles::media))
         .route(
             "/profile",
-            post(profiles::save).layer(DefaultBodyLimit::max(524288)),
+            post(profiles::save).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
         )
         .route(
             "/orbit.css",
@@ -164,7 +164,7 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
         "ws"
     };
     let policy = format!(
-        "default-src 'self'; connect-src 'self' {scheme}://{}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+        "default-src 'self'; img-src 'self' blob:; connect-src 'self' {scheme}://{}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
         host.unwrap(),
     );
     let public = matches!(

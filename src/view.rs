@@ -93,7 +93,12 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize, profile: Option<&s
                     )
                 })
                 .unwrap_or_default();
-            write!(lists[index], r##"<a href="/c/{server_id}/{id}" data-channel{current}><span aria-hidden="true">{symbol}</span> {name}{role}</a>"##).unwrap();
+            let voice_link = if channel.kind == ChannelKind::Voice {
+                " data-join-voice"
+            } else {
+                ""
+            };
+            write!(lists[index], r##"<a href="/c/{server_id}/{id}" data-channel{voice_link}{current}><span aria-hidden="true">{symbol}</span> {name}{role}</a>"##).unwrap();
         }
         if let Some(id) = group {
             if lists.iter().all(String::is_empty) && !can_create {
@@ -182,7 +187,7 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize, profile: Option<&s
 <aside class="sidebar">
 <header>{server_name}{manage_button}</header>
 <div class="channels">{channel_groups}</div>
-<button type="button" class="local profile-self" id="open-profile"><span class="avatar" id="my-initial">V</span><span><strong id="my-name">Visitante</strong><small>Meu perfil</small></span></button>
+<button type="button" class="local profile-self" id="open-profile"><span class="avatar" id="my-avatar"><span id="my-initial">V</span><img id="my-avatar-image" alt="" hidden></span><span><strong id="my-name">Visitante</strong><small>Meu perfil</small></span></button>
 </aside>
 <main>
 <header id="channel-heading"><span class="hash" aria-hidden="true">{symbol}</span> {channel_name}</header>
@@ -197,8 +202,7 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize, profile: Option<&s
 </div>
 <p id="call-status" role="status"></p>
 <div class="call-media">
-<div id="remote-media" aria-label="Mídia dos participantes"></div>
-<video id="local-video" aria-label="Prévia local" autoplay muted playsinline hidden></video>
+<div id="remote-media" aria-label="Participantes da chamada"></div>
 </div>
 </section>
 <p id="channel-notice" role="status"></p>
@@ -222,17 +226,33 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize, profile: Option<&s
 </dialog>
 {manage_dialog}
 <dialog id="profile-dialog">
-<div class="profile-banner" id="profile-banner"><img id="profile-banner-image" alt="" hidden></div>
+<div class="profile-banner" id="profile-banner">
+<img id="profile-banner-image" alt="" hidden>
+<button type="button" class="profile-pencil" id="edit-banner" aria-label="Editar banner" aria-expanded="false" aria-controls="banner-options" hidden>✎</button>
+<div class="profile-options" id="banner-options" hidden>
+<label>Cor do banner <input form="profile-form" name="color" type="color" value="#5656dc"></label>
+<button type="button" data-pick="image">Escolher imagem</button>
+<button type="button" data-pick="gif">Escolher GIF</button>
+<button type="button" data-remove-media="banner">Remover imagem do banner</button>
+</div>
+</div>
 <div class="profile-body">
-<span class="avatar profile-avatar" id="profile-initial"></span>
+<div class="profile-avatar-wrap">
+<span class="avatar profile-avatar"><span id="profile-initial"></span><img id="profile-avatar-image" alt="" hidden></span>
+<button type="button" class="profile-pencil" id="edit-avatar" aria-label="Editar foto do perfil" aria-expanded="false" aria-controls="avatar-options" hidden>✎</button>
+<div class="profile-options" id="avatar-options" hidden>
+<button type="button" data-pick="avatar">Escolher foto</button>
+<button type="button" data-remove-media="avatar">Remover foto</button>
+</div>
+</div>
 <h2 id="profile-name">Perfil</h2>
 <p id="profile-bio"></p>
 <form id="profile-form" hidden>
 <label>Nome de exibição <input name="name" maxlength="32" required></label>
 <label>Sobre mim <textarea name="bio" maxlength="190" rows="3"></textarea></label>
-<label>Cor do banner <input name="color" type="color" value="#5656dc"></label>
-<label>Imagem do banner <input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label>
-<label><input type="checkbox" name="remove"> Remover imagem</label>
+<input name="image" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input name="gif" type="file" accept="image/gif" hidden>
+<input name="avatar" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <p id="profile-status" role="status"></p>
 <div class="actions"><button type="button" data-close>Cancelar</button><button type="submit">Salvar</button></div>
 </form>

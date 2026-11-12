@@ -21,6 +21,7 @@ pub struct Profile {
     pub bio: String,
     pub color: String,
     pub banner: String,
+    pub avatar: String,
 }
 
 pub struct Channel {
@@ -242,11 +243,12 @@ impl Chat {
 
     pub fn save_profile(&mut self, id: String, profile: Profile) -> Result<(), ChatError> {
         self.record(&format!(
-            "P\t{id}\t{}\t{}\t{}\t{}",
+            "P\t{id}\t{}\t{}\t{}\t{}\t{}",
             encode(&profile.name),
             encode(&profile.bio),
             profile.color,
-            profile.banner
+            profile.banner,
+            profile.avatar
         ))?;
         self.profiles.insert(id, profile);
         Ok(())
@@ -422,7 +424,7 @@ impl Chat {
                     }
                 }
             }
-            ["P", id, name, bio, color, banner, "."] => {
+            ["P", id, name, bio, color, banner, avatar @ .., "."] if avatar.len() <= 1 => {
                 if let (Some(name), Some(bio)) = (decode(name), decode(bio)) {
                     self.profiles.insert(
                         (*id).into(),
@@ -431,6 +433,7 @@ impl Chat {
                             bio,
                             color: (*color).into(),
                             banner: (*banner).into(),
+                            avatar: avatar.first().copied().unwrap_or_default().into(),
                         },
                     );
                 }
@@ -498,6 +501,7 @@ mod tests {
                         bio: "Bio".into(),
                         color: "#5656dc".into(),
                         banner: String::new(),
+                        avatar: String::new(),
                     }
                 )
                 .is_ok());

@@ -65,6 +65,7 @@ async function navigateChannel(url, push = true) {
     callPanel.dataset.name = call.dataset.name;
     syncCallPanel();
     scrollHistory();
+    return true;
   } catch {
     if (version === navigationVersion) {
       document.getElementById("channel-notice").textContent = "Não foi possível abrir o canal. Confira seu acesso e tente novamente.";
@@ -76,7 +77,15 @@ document.addEventListener("click", (event) => {
   const link = event.target.closest("[data-channel]");
   if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
-    if (new URL(link.href).pathname !== channelPath) navigateChannel(link.href);
+    const join = link.hasAttribute("data-join-voice");
+    if (join) prepareCallSound();
+    if (new URL(link.href).pathname !== channelPath) {
+      navigateChannel(link.href).then((opened) => {
+        if (opened && join) joinVoiceChannel();
+      });
+    } else if (join) {
+      joinVoiceChannel();
+    }
     return;
   }
   const open = event.target.closest("[data-dialog]");

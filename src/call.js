@@ -3,9 +3,66 @@ const statusLabel = document.getElementById("call-status");
 const joinButton = document.getElementById("join-call");
 const leaveButton = document.getElementById("leave-call");
 const remoteMedia = document.getElementById("remote-media");
-const preview = document.getElementById("local-video");
+
 const mediaButtons = [...callPanel.querySelectorAll("[data-media]")];
 let activeCall;
+let callAudio;
+
+function prepareCallSound() {
+  try {
+    callAudio ||= new AudioContext();
+    callAudio.resume().catch(() => {});
+  } catch {}
+}
+
+function playJoinSound() {
+  if (callAudio?.state !== "running") return;
+  const now = callAudio.currentTime;
+  for (const [index, frequency] of [523.25, 659.25, 783.99].entries()) {
+    const time = now + index * 0.065;
+    const tone = callAudio.createOscillator();
+    const volume = callAudio.createGain();
+    tone.type = "sine";
+    tone.frequency.value = frequency;
+    volume.gain.setValueAtTime(0, time);
+    volume.gain.linearRampToValueAtTime(0.075, time + 0.015);
+    volume.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+    tone.connect(volume).connect(callAudio.destination);
+    tone.start(time);
+    tone.stop(time + 0.14);
+  }
+}
+
+function participantTile(local = false) {
+  const tile = document.createElement("article");
+  tile.className = "participant-tile";
+  const avatar = document.createElement("div");
+  avatar.className = "avatar participant-avatar";
+  const letter = document.createElement("span");
+  const image = document.createElement("img");
+  image.alt = "";
+  image.hidden = true;
+  avatar.append(letter, image);
+  const name = document.createElement("strong");
+  name.className = "participant-name";
+  const video = document.createElement("video");
+  video.autoplay = video.playsInline = true;
+  video.muted = local;
+  video.hidden = true;
+  video.setAttribute("aria-label", local ? "Prévia local" : "Vídeo do participante");
+  tile.append(avatar, video, name);
+  remoteMedia.append(tile);
+  return { tile, video, letter, image, name, local };
+}
+
+function showParticipant(card, identity) {
+  const name = identity?.name || "Visitante";
+  card.name.textContent = card.local ? name + " (você)" : name;
+  card.letter.textContent = [...name][0]?.toUpperCase() || "V";
+  if (identity?.avatar) card.image.src = identity.avatar;
+  else card.image.removeAttribute("src");
+  card.image.hidden = !identity?.avatar;
+}
 
 function syncCallPanel() {
   const voice = document.getElementById("channel-content").dataset.voice === "true";
@@ -24,8 +81,10 @@ const capture = {
 
 function updatePreview(call) {
   const video = call?.tracks.screen || call?.tracks.camera;
-  preview.srcObject = video ? new MediaStream([video]) : null;
-  preview.hidden = !video;
+  if (call.local) {
+    call.local.video.srcObject = video ? new MediaStream([video]) : null;
+    call.local.video.hidden = !video;
+  }
   for (const button of mediaButtons) {
     button.setAttribute("aria-pressed", String(Boolean(call?.tracks[button.dataset.media])));
   }
@@ -44,7 +103,7 @@ function updateCall(call) {
     ? `${connected + 1} pessoas conectadas${waiting ? ` · ${waiting} em conexão` : ""}.`
     : waiting ? "Conectando aos participantes…" : "Aguardando outras pessoas entrarem neste canal…";
   statusLabel.textContent = message;
-  for (const button of mediaButtons) button.disabled = !connected;
+  for (const button of mediaButtons) button.disabled = !call.ready;
 }
 
 function removePeer(call, id) {
@@ -52,9 +111,8 @@ function removePeer(call, id) {
   if (!peer) return;
   call.peers.delete(id);
   peer.pc.close();
-  peer.video.srcObject = null;
-  peer.video.remove();
-  if (!call.peers.size) stopTracks(call);
+  peer.card.video.srcObject = null;
+  peer.card.tile.remove();
   updateCall(call);
 }
 
@@ -65,6 +123,7 @@ function endCall(message) {
   if (call) {
     for (const id of call.peers.keys()) removePeer(call, id);
     stopTracks(call);
+    call.local?.tile.remove();
   }
   joinButton.disabled = false;
   leaveButton.hidden = true;
@@ -88,17 +147,20 @@ function connection(call, id) {
   if (existing) return existing;
   const pc = new RTCPeerConnection(call.config);
   const remote = new MediaStream();
-  const video = document.createElement("video");
-  video.autoplay = video.controls = video.playsInline = true;
-  video.hidden = true;
-  video.setAttribute("aria-label", "Mídia de participante");
-  video.srcObject = remote;
-  remoteMedia.append(video);
-  const peer = { id, pc, video, candidates: [], queue: Promise.resolve() };
+  const card = participantTile();
+  showParticipant(card);
+  card.video.srcObject = remote;
+  const peer = { id, pc, card, candidates: [], queue: Promise.resolve() };
   call.peers.set(id, peer);
   pc.ontrack = ({ track }) => {
     remote.addTrack(track);
-    track.addEventListener("unmute", () => { video.hidden = false; }, { once: true });
+    track.addEventListener("unmute", () => {
+      if (track.kind === "video") card.video.hidden = false;
+      card.video.play().catch(() => {});
+    });
+    if (track.kind === "video") {
+      track.addEventListener("mute", () => { card.video.hidden = true; });
+    }
   };
   pc.onicecandidate = ({ candidate }) => {
     if (candidate) send(call, peer, "candidate", { candidate });
@@ -150,6 +212,14 @@ async function signal(call, peer, { type, description, candidate }) {
 function onSignal(call, data) {
   if (activeCall !== call) return;
   const message = JSON.parse(data);
+  if (message.type === "ready") {
+    call.ready = true;
+    call.local = participantTile(true);
+    showParticipant(call.local, message.identity);
+    playJoinSound();
+    updateCall(call);
+    return;
+  }
   if (message.type === "full") {
     endCall(`A chamada já atingiu o limite de ${message.limit} pessoas.`);
     return;
@@ -159,6 +229,8 @@ function onSignal(call, data) {
     return;
   }
   const peer = connection(call, message.peer);
+  if (message.identity) showParticipant(peer.card, message.identity);
+  if (message.type === "joined") playJoinSound();
   peer.queue = peer.queue.then(() => signal(call, peer, message)).catch(() => {
     if (!current(call, peer)) return;
     removePeer(call, peer.id);
@@ -166,13 +238,16 @@ function onSignal(call, data) {
   });
 }
 
-joinButton.addEventListener("click", async () => {
+async function joinVoiceChannel() {
+  const path = callPanel.dataset.url;
+  if (activeCall?.path === path) return;
+  if (activeCall) endCall("");
+  prepareCallSound();
   if (!window.isSecureContext || !window.RTCPeerConnection || !navigator.mediaDevices) {
     statusLabel.textContent = "Use um navegador compatível em HTTPS para entrar na chamada.";
     return;
   }
-  const call = { tracks: {}, peers: new Map(), name: callPanel.dataset.name };
-  const path = callPanel.dataset.url;
+  const call = { tracks: {}, peers: new Map(), name: callPanel.dataset.name, path, ready: false };
   activeCall = call;
   syncCallPanel();
   joinButton.disabled = true;
@@ -194,13 +269,14 @@ joinButton.addEventListener("click", async () => {
   } catch {
     if (activeCall === call) endCall("Não foi possível entrar na chamada.");
   }
-});
+}
+joinButton.addEventListener("click", joinVoiceChannel);
 
 async function setMedia(call, mode, enabled) {
   let track;
   try {
     if (enabled) [track] = (await capture[mode]()).getTracks();
-    if (activeCall !== call || !call.peers.size) return;
+    if (activeCall !== call || !call.ready) return;
     const previous = [];
     for (const name of mode === "mic" ? ["mic"] : ["camera", "screen"]) {
       if (call.tracks[name]) previous.push(call.tracks[name]);
