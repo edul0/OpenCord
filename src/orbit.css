@@ -23,6 +23,10 @@ header { height: 57px; flex: 0 0 57px; display: flex; align-items: center; gap: 
 .channels a span, .hash { color: #adadbe; font-size: 23px; }
 .local { border-top: 1px solid #33333d; padding: 16px 12px; color: #bdbdcc; font-size: 12px; }
 .local i { display: inline-block; background: #70d8a0; width: 7px; height: 7px; border-radius: 100%; margin-right: 5px; }
+.local[data-connection="offline"] i { background: #f28f8f; }
+.local[data-connection="offline"] #connection-status { color: #ffd3d3; }
+.local[data-connection="reconnecting"] i { background: #ffd27d; }
+.local[data-connection="reconnecting"] #connection-status { color: #ffe8ba; }
 main { min-height: 0; display: flex; flex-direction: column; }
 #history { flex: 1; overflow: auto; padding: 0 18px 18px; }
 .welcome { padding: 30px 4px 20px; border-bottom: 1px solid #3e3e48; margin-bottom: 14px; overflow-wrap: anywhere; }
@@ -34,6 +38,7 @@ article p { margin: 3px 0 0; color: #dedee8; white-space: pre-wrap; }
 .avatar { display: grid; place-items: center; background: #514ba3; border-radius: 50%; width: 38px; height: 38px; font-weight: 700; }
 .composer { padding: 0 18px 15px; }
 .author { display: inline-flex; align-items: center; gap: 8px; color: #bdbdcc; font-size: 12px; margin-bottom: 7px; }
+.field-error { min-height: 17px; margin: 0 0 8px; color: #ff9a9a; font-size: 12px; }
 input, textarea { background: #33333f; color: white; border: 1px solid #494956; border-radius: 7px; padding: 8px; }
 .author input { width: 130px; padding: 4px 7px; }
 .compose-row { display: flex; gap: 8px; align-items: center; }

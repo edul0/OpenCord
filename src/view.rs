@@ -92,7 +92,7 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize) -> String {
 <div class="section"><h2>Canais de texto</h2><button type="button" data-dialog="channel-dialog" aria-label="Criar canal" title="Criar canal">+</button></div>
 <nav aria-label="Canais">{channels}</nav>
 </div>
-<div class="local"><i></i> Orbit Chat · Local</div>
+<div class="local" data-connection="online"><i aria-hidden="true"></i> <span id="connection-status">Conectado</span> · Orbit Chat · Local</div>
 </aside>
 <main>
 <header><span class="hash" aria-hidden="true">#</span> {channel_name}</header>
@@ -101,10 +101,12 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize) -> String {
 <input type="hidden" name="server" value="{server_id}">
 <input type="hidden" name="channel" value="{channel_id}">
 <label class="author">Seu nome <input id="author" name="author" value="Visitante" maxlength="32" required></label>
+<p id="author-error" class="field-error" aria-live="polite"></p>
 <div class="compose-row">
 <textarea name="text" aria-label="Mensagem" placeholder="Conversar em #{channel_name}" rows="2" maxlength="2000" required></textarea>
 <button type="submit">Enviar</button>
 </div>
+<p id="message-error" class="field-error" aria-live="polite"></p>
 </form>
 </main>
 <dialog id="server-dialog">
