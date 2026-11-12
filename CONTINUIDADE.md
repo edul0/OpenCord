@@ -1,4 +1,6 @@
-# Orbit Chat — continuidade do projeto
+# Orbit Chat — histórico da versão inicial
+
+Para executar e publicar a versão Viscall, consulte o [README atual](README.md). As instruções abaixo descrevem o protótipo anterior.
 
 ## Pedido original
 

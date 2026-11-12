@@ -55,3 +55,113 @@ dialog input { display: block; width: 100%; margin-top: 7px; }
   .sidebar header { font-size: 13px; }
   .compose-row { flex-wrap: wrap; }
 }
+
+#call { padding: 8px 12px; border-bottom: 1px solid #3e3e48; }
+.call-controls, .call-media { display: flex; flex-wrap: wrap; gap: 6px; }
+.call-controls button { background: #383843; color: inherit; padding: 7px 10px; border-radius: 7px; }
+.call-controls button[aria-pressed=true], #join-call:not(:disabled) { background: #5151c4; }
+.call-controls button:disabled { opacity: .55; cursor: default; }
+#call-status, #send-status { font-size: .85rem; color: #dedee8; margin: 6px 0; }
+#call-status:empty, #send-status:empty { display: none; }
+.call-media video { width: min(100%, 350px); max-height: 28dvh; background: #16161b; }
+.call-media #local-video { width: min(100%, 155px); max-height: 14dvh; }
+@media (max-width: 650px) {
+  #call { padding: 6px; }
+  .call-controls button { font-size: .8rem; padding: 5px 7px; }
+}
+
+body.login { display: grid; grid-template-columns: 1fr; place-items: center; padding: 20px; }
+.login main { width: min(100%, 360px); }
+.login form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.login input { display: block; max-width: 100%; margin-top: 6px; }
+
+#remote-media { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; max-height: 28dvh; overflow: auto; }
+#remote-media:empty { display: none; }
+#remote-media video { width: min(100%, 200px); max-height: 22dvh; }
+
+#channel-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#channel-notice { margin: 0; padding: 8px 15px; }
+#channel-notice:empty { display: none; }
+.voice-section { margin-top: 18px; }
+.voice-intro { padding: 24px; }
+.voice-intro h1 { margin: 0; }
+.voice-intro p { color: #bdbdcc; }
+#active-voice { display: block; margin-bottom: 6px; color: #84e2b2; }
+[hidden] { display: none !important; }
+.profile-self { background: #18181f; display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; overflow: hidden; }
+.profile-self .avatar { flex: 0 0 32px; height: 32px; }
+.profile-self small { display: block; }
+.profile-link { background: none; color: inherit; font-weight: 700; padding: 0; text-align: left; }
+.profile-link:hover { text-decoration: underline; }
+#profile-dialog { padding: 0; }
+.profile-banner { height: 120px; background: #5656dc; }
+.profile-banner img { width: 100%; height: 100%; object-fit: cover; }
+.profile-body { padding: 0 20px 20px; }
+.profile-avatar { width: 62px; height: 62px; font-size: 24px; position: relative; margin-top: -24px; border: 5px solid #292932; }
+#profile-name { margin: 10px 0 4px; overflow-wrap: anywhere; }
+#profile-bio { white-space: pre-wrap; overflow-wrap: anywhere; }
+#profile-form label { display: block; margin-top: 8px; }
+#profile-form textarea { width: 100%; }
+#profile-form input[type=color] { padding: 2px; width: 48px; height: 32px; }
+#profile-form input[type=checkbox] { display: inline; width: auto; }
+
+.section h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.category-heading { margin: 15px 5px 4px; padding-top: 10px; border-top: 1px solid #3d3d49; color: #ddddea; font-size: 12px; }
+.channel-role { margin-left: auto; color: #bdbdcc; }
+.manage-button, .manage-heading button { background: #383843; color: inherit; border-radius: 6px; padding: 4px 8px; }
+.manage-button { margin-left: auto; }
+#manage-dialog { max-height: 85dvh; overflow: auto; }
+.manage-heading { display: flex; align-items: start; gap: 10px; justify-content: space-between; }
+#manage-dialog form { border-top: 1px solid #424250; padding: 10px 0; }
+#manage-dialog label { display: block; margin-bottom: 6px; }
+#manage-dialog select, #channel-dialog select { display: block; width: 100%; padding: 6px; }
+#manage-dialog .checkbox-label input { display: inline; width: auto; }
+
+.profile-banner, .profile-avatar-wrap { position: relative; }
+.profile-avatar-wrap { width: 62px; }
+.profile-avatar img, #my-avatar img, .participant-avatar img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%;
+}
+#my-avatar, .participant-avatar { position: relative; }
+.profile-pencil {
+  position: absolute; z-index: 2; top: 8px; right: 8px;
+  border: 1px solid #626274; border-radius: 50%; width: 33px; height: 33px;
+  background: #23232b; color: white; font-size: 19px;
+}
+.profile-avatar-wrap .profile-pencil { top: auto; right: -6px; bottom: 0; width: 28px; height: 28px; font-size: 15px; }
+.profile-options {
+  position: absolute; z-index: 3; top: 46px; right: 8px; min-width: 180px;
+  background: #202027; border: 1px solid #49495a; border-radius: 8px;
+  box-shadow: 0 8px 18px #0007; padding: 5px;
+}
+.profile-avatar-wrap .profile-options { top: 63px; left: 0; right: auto; }
+.profile-options button, .profile-options label {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; text-align: left; background: transparent; color: inherit;
+  border-radius: 5px; padding: 6px 9px; font-size: .88rem;
+}
+.profile-options button:hover { background: #363643; }
+.profile-options input[type=color] { width: 34px; height: 27px; padding: 2px; cursor: pointer; }
+#profile-status { color: #ffb5aa; font-size: .88rem; }
+#remote-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); max-height: min(36dvh, 340px); }
+.participant-tile {
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  position: relative; overflow: hidden; border-radius: 8px; background: #30303a;
+  height: 96px; padding: 10px 8px; gap: 5px;
+}
+.participant-avatar { flex: 0 0 42px; width: 42px; }
+.participant-name {
+  z-index: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; padding: 2px 6px; border-radius: 5px; background: #202027cc;
+  font-size: .8rem;
+}
+#remote-media .participant-tile video {
+  position: absolute; inset: 0; height: 100%; width: 100%; max-height: none; object-fit: contain;
+}
+.participant-tile:has(video:not([hidden])) { justify-content: end; }
+
+#shared-screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 6px; max-height: 36dvh; overflow: auto; }
+#shared-screens:empty { display: none; }
+.screen-share { margin: 0; padding: 6px; background: #18181f; border-radius: 8px; }
+.screen-share video { display: block; width: 100%; max-height: 29dvh; object-fit: contain; }
+.screen-share figcaption { padding: 3px 2px 0; font-size: .8rem; }

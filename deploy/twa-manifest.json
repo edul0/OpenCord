@@ -1,0 +1,25 @@
+{
+  "packageId": "br.com.vistall.viscall",
+  "host": "viscall.vistall.com.br",
+  "name": "Viscall",
+  "launcherName": "Viscall",
+  "display": "standalone",
+  "themeColor": "#202127",
+  "themeColorDark": "#202127",
+  "navigationColor": "#202127",
+  "navigationColorDark": "#202127",
+  "backgroundColor": "#202127",
+  "enableNotifications": false,
+  "startUrl": "/c/0/0",
+  "iconUrl": "https://viscall.vistall.com.br/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "viscall.keystore",
+    "alias": "viscall"
+  },
+  "appVersionCode": 1,
+  "appVersion": "0.2.0",
+  "webManifestUrl": "https://viscall.vistall.com.br/manifest.webmanifest",
+  "fullScopeUrl": "https://viscall.vistall.com.br/",
+  "fallbackType": "customtabs"
+}
