@@ -3,6 +3,7 @@ const statusLabel = document.getElementById("call-status");
 const joinButton = document.getElementById("join-call");
 const leaveButton = document.getElementById("leave-call");
 const remoteMedia = document.getElementById("remote-media");
+const sharedScreens = document.getElementById("shared-screens");
 
 const mediaButtons = [...callPanel.querySelectorAll("[data-media]")];
 let activeCall;
@@ -47,17 +48,28 @@ function participantTile(local = false) {
   name.className = "participant-name";
   const video = document.createElement("video");
   video.autoplay = video.playsInline = true;
-  video.muted = local;
+  video.muted = true;
   video.hidden = true;
   video.setAttribute("aria-label", local ? "Prévia local" : "Vídeo do participante");
   tile.append(avatar, video, name);
   remoteMedia.append(tile);
-  return { tile, video, letter, image, name, local };
+  const share = document.createElement("figure");
+  share.className = "screen-share";
+  share.hidden = true;
+  const screenVideo = document.createElement("video");
+  screenVideo.autoplay = screenVideo.playsInline = screenVideo.muted = true;
+  screenVideo.controls = true;
+  const caption = document.createElement("figcaption");
+  share.append(screenVideo, caption);
+  sharedScreens.append(share);
+  return { tile, video, letter, image, name, local, share, screenVideo, caption };
 }
 
 function showParticipant(card, identity) {
   const name = identity?.name || "Visitante";
   card.name.textContent = card.local ? name + " (você)" : name;
+  card.caption.textContent = card.local ? "Sua tela" : "Tela de " + name;
+  card.screenVideo.setAttribute("aria-label", card.caption.textContent);
   card.letter.textContent = [...name][0]?.toUpperCase() || "V";
   if (identity?.avatar) card.image.src = identity.avatar;
   else card.image.removeAttribute("src");
@@ -72,7 +84,8 @@ function syncCallPanel() {
   label.textContent = activeCall ? "Canal de voz: " + activeCall.name : "";
 }
 
-const kinds = ["audio", "video"];
+// The offer establishes the same slot order at both ends of each peer connection.
+const mediaSlots = [["mic", "audio"], ["camera", "video"], ["screen", "video"]];
 const capture = {
   mic: () => navigator.mediaDevices.getUserMedia({ audio: true }),
   camera: () => navigator.mediaDevices.getUserMedia({ video: true }),
@@ -80,10 +93,15 @@ const capture = {
 };
 
 function updatePreview(call) {
-  const video = call?.tracks.screen || call?.tracks.camera;
   if (call.local) {
-    call.local.video.srcObject = video ? new MediaStream([video]) : null;
-    call.local.video.hidden = !video;
+    for (const [mode, element] of [["camera", call.local.video], ["screen", call.local.screenVideo]]) {
+      const track = call.tracks[mode];
+      if (element.srcObject?.getVideoTracks()[0] !== track) {
+        element.srcObject = track ? new MediaStream([track]) : null;
+      }
+    }
+    call.local.video.hidden = !call.tracks.camera;
+    call.local.share.hidden = !call.tracks.screen;
   }
   for (const button of mediaButtons) {
     button.setAttribute("aria-pressed", String(Boolean(call?.tracks[button.dataset.media])));
@@ -111,9 +129,15 @@ function removePeer(call, id) {
   if (!peer) return;
   call.peers.delete(id);
   peer.pc.close();
-  peer.card.video.srcObject = null;
-  peer.card.tile.remove();
+  peer.audio.srcObject = null;
+  removeCard(peer.card);
   updateCall(call);
+}
+
+function removeCard(card) {
+  card.video.srcObject = card.screenVideo.srcObject = null;
+  card.tile.remove();
+  card.share.remove();
 }
 
 function endCall(message) {
@@ -123,7 +147,7 @@ function endCall(message) {
   if (call) {
     for (const id of call.peers.keys()) removePeer(call, id);
     stopTracks(call);
-    call.local?.tile.remove();
+    if (call.local) removeCard(call.local);
   }
   joinButton.disabled = false;
   leaveButton.hidden = true;
@@ -146,21 +170,24 @@ function connection(call, id) {
   const existing = call.peers.get(id);
   if (existing) return existing;
   const pc = new RTCPeerConnection(call.config);
-  const remote = new MediaStream();
   const card = participantTile();
   showParticipant(card);
-  card.video.srcObject = remote;
-  const peer = { id, pc, card, candidates: [], queue: Promise.resolve() };
+  const audio = document.createElement("audio");
+  audio.autoplay = true;
+  card.tile.append(audio);
+  const peer = { id, pc, card, audio, media: {}, candidates: [], queue: Promise.resolve() };
   call.peers.set(id, peer);
-  pc.ontrack = ({ track }) => {
-    remote.addTrack(track);
+  pc.ontrack = ({ track, transceiver }) => {
+    const slot = mediaSlots[pc.getTransceivers().indexOf(transceiver)]?.[0];
+    const element = { mic: audio, camera: card.video, screen: card.screenVideo }[slot];
+    if (!element) return;
+    element.srcObject = new MediaStream([track]);
     track.addEventListener("unmute", () => {
-      if (track.kind === "video") card.video.hidden = false;
-      card.video.play().catch(() => {});
+      element.play().catch(() => {});
+      updateRemoteMedia(peer);
     });
-    if (track.kind === "video") {
-      track.addEventListener("mute", () => { card.video.hidden = true; });
-    }
+    track.addEventListener("mute", () => updateRemoteMedia(peer));
+    updateRemoteMedia(peer);
   };
   pc.onicecandidate = ({ candidate }) => {
     if (candidate) send(call, peer, "candidate", { candidate });
@@ -178,22 +205,37 @@ function connection(call, id) {
   return peer;
 }
 
-function syncTracks(call, peer) {
-  return Promise.all(peer.pc.getTransceivers().map(({ sender, receiver }) => {
-    const track = receiver.track.kind === "audio"
-      ? call.tracks.mic : call.tracks.screen || call.tracks.camera;
-    return sender.replaceTrack(track || null);
-  }));
+function updateRemoteMedia(peer) {
+  const { card, media } = peer;
+  const visible = (element, enabled) => {
+    const track = element.srcObject?.getVideoTracks()[0];
+    return Boolean(enabled && track && !track.muted);
+  };
+  card.video.hidden = !visible(card.video, media.camera);
+  card.share.hidden = !visible(card.screenVideo, media.screen);
 }
 
-async function signal(call, peer, { type, description, candidate }) {
+function syncTracks(call, peer) {
+  return Promise.all(peer.pc.getTransceivers().map(({ sender }, index) =>
+    sender.replaceTrack(call.tracks[mediaSlots[index]?.[0]] || null)
+  ));
+}
+
+function sendMediaState(call, peer) {
+  send(call, peer, "media", {
+    media: { camera: Boolean(call.tracks.camera), screen: Boolean(call.tracks.screen) },
+  });
+}
+
+async function signal(call, peer, { type, description, candidate, media }) {
   if (!current(call, peer)) return;
   const { pc } = peer;
   if (type === "joined") {
-    for (const kind of kinds) pc.addTransceiver(kind, { direction: "sendrecv" });
+    for (const [, kind] of mediaSlots) pc.addTransceiver(kind, { direction: "sendrecv" });
     await syncTracks(call, peer);
     await pc.setLocalDescription(await pc.createOffer());
     send(call, peer, "offer", { description: pc.localDescription });
+    sendMediaState(call, peer);
   } else if (type === "offer" || type === "answer") {
     await pc.setRemoteDescription(description);
     if (type === "offer") {
@@ -201,8 +243,12 @@ async function signal(call, peer, { type, description, candidate }) {
       await syncTracks(call, peer);
       await pc.setLocalDescription(await pc.createAnswer());
       send(call, peer, "answer", { description: pc.localDescription });
+      sendMediaState(call, peer);
     }
     for (const pending of peer.candidates.splice(0)) await pc.addIceCandidate(pending);
+  } else if (type === "media") {
+    peer.media = media;
+    updateRemoteMedia(peer);
   } else if (type === "candidate") {
     if (pc.remoteDescription) await pc.addIceCandidate(candidate);
     else if (peer.candidates.length < 128) peer.candidates.push(candidate);
@@ -277,11 +323,8 @@ async function setMedia(call, mode, enabled) {
   try {
     if (enabled) [track] = (await capture[mode]()).getTracks();
     if (activeCall !== call || !call.ready) return;
-    const previous = [];
-    for (const name of mode === "mic" ? ["mic"] : ["camera", "screen"]) {
-      if (call.tracks[name]) previous.push(call.tracks[name]);
-      delete call.tracks[name];
-    }
+    const previous = call.tracks[mode];
+    delete call.tracks[mode];
     if (track) {
       const captured = track;
       call.tracks[mode] = captured;
@@ -291,8 +334,11 @@ async function setMedia(call, mode, enabled) {
       track = undefined;
     }
     updatePreview(call);
-    for (const old of previous) old.stop();
-    const result = await Promise.allSettled([...call.peers.values()].map((peer) => syncTracks(call, peer)));
+    previous?.stop();
+    const result = await Promise.allSettled([...call.peers.values()].map(async (peer) => {
+      await syncTracks(call, peer);
+      sendMediaState(call, peer);
+    }));
     if (activeCall === call && result.some(({ status }) => status === "rejected")) {
       statusLabel.textContent = "Alguns participantes podem não receber a mídia atual.";
     }

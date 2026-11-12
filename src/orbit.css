@@ -159,3 +159,9 @@ body.login { display: grid; grid-template-columns: 1fr; place-items: center; pad
   position: absolute; inset: 0; height: 100%; width: 100%; max-height: none; object-fit: contain;
 }
 .participant-tile:has(video:not([hidden])) { justify-content: end; }
+
+#shared-screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 6px; max-height: 36dvh; overflow: auto; }
+#shared-screens:empty { display: none; }
+.screen-share { margin: 0; padding: 6px; background: #18181f; border-radius: 8px; }
+.screen-share video { display: block; width: 100%; max-height: 29dvh; object-fit: contain; }
+.screen-share figcaption { padding: 3px 2px 0; font-size: .8rem; }

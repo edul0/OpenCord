@@ -202,6 +202,7 @@ pub fn page(chat: &Chat, server_id: usize, channel_id: usize, profile: Option<&s
 </div>
 <p id="call-status" role="status"></p>
 <div class="call-media">
+<div id="shared-screens" aria-label="Telas compartilhadas"></div>
 <div id="remote-media" aria-label="Participantes da chamada"></div>
 </div>
 </section>

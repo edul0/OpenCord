@@ -5,7 +5,7 @@ Chat online da Vistall, baseado no Orbit Chat. Esta primeira versão é para um 
 - Canais de texto e voz separados, com categorias, cargos por servidor e acesso por cargo a canais restritos.
 - Perfis com nome, bio, foto e banner. O lápis sobre o banner abre as opções de cor, imagem ou GIF animado (até 1 MB e 1600 × 900). Clique no nome de uma pessoa em uma mensagem para abrir o perfil.
 - Mensagens gravadas no servidor, com atualização do histórico a cada 1,8 segundo enquanto a página está visível.
-- Chamadas WebRTC de até 10 pessoas por canal, com microfone, câmera e compartilhamento de tela. Um clique no canal de voz entra na chamada com um sinal sonoro, mesmo com a sala vazia. O painel mostra nomes e fotos dos participantes. A chamada continua enquanto você navega pelo chat. A tela substitui a câmera durante o compartilhamento. A mídia começa desligada.
+- Chamadas WebRTC de até 10 pessoas por canal, com microfone, câmera e compartilhamento de tela. Um clique no canal de voz entra na chamada com um sinal sonoro, mesmo com a sala vazia. O painel mostra nomes e fotos dos participantes. A chamada continua enquanto você navega pelo chat. Câmera e tela podem ser transmitidas ao mesmo tempo. Cada tela compartilhada aparece separadamente, com controle de tela cheia. A mídia começa desligada.
 - Aplicativo web instalável (PWA), pacote Windows e roteiro para APK Android.
 
 ## Rodar localmente

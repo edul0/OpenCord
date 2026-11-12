@@ -107,12 +107,22 @@ impl Participant {
         let field = match kind {
             "offer" | "answer" => "description",
             "candidate" => "candidate",
+            "media"
+                if signal["media"]["camera"].is_boolean()
+                    && signal["media"]["screen"].is_boolean() =>
+            {
+                "media"
+            }
             _ => return None,
         };
         let rooms = self.calls.rooms.lock().unwrap();
         if let Some(peer) = rooms.get(&self.room).and_then(|peers| peers.get(&target)) {
             let mut message = json!({ "type": kind, "peer": self.id });
-            message[field] = signal[field].clone();
+            message[field] = if kind == "media" {
+                json!({ "camera": signal["media"]["camera"], "screen": signal["media"]["screen"] })
+            } else {
+                signal[field].clone()
+            };
             if kind == "offer" {
                 message["identity"] = self.identity.clone();
             }
