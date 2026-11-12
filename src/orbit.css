@@ -1,0 +1,57 @@
+* { box-sizing: border-box; }
+:root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; color: #f5f5fa; background: #24242b; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 72px 240px minmax(0, 1fr); overflow: hidden; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; border: 0; }
+:focus-visible { outline: 2px solid #a6a7ff; outline-offset: 3px; }
+.servers { background: #1b1b21; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 0; overflow: auto; }
+.servers hr { width: 31px; border: 0; border-top: 1px solid #3d3d49; margin: 2px 0; }
+.brand, .servers a, .new-server { width: 46px; height: 46px; flex-shrink: 0; display: grid; place-items: center; border-radius: 16px; font-weight: 750; background: #30303b; }
+.brand { color: white; background: #5656dc; font-size: 28px; }
+.servers a:hover, .servers a[aria-current] { color: white; background: #5656dc; }
+.new-server { color: #84e2b2; font-size: 26px; }
+.new-server:hover { background: #205642; color: white; }
+.sidebar { background: #202028; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+header { height: 57px; flex: 0 0 57px; display: flex; align-items: center; gap: 9px; padding: 0 17px; border-bottom: 1px solid #141419; font-weight: 700; overflow-wrap: anywhere; }
+.channels { padding: 17px 10px; flex: 1; overflow: auto; }
+.section { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; color: #aaaabb; }
+.section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; }
+.section button { background: transparent; color: inherit; font-size: 21px; }
+.channels a { display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 2px 0; border-radius: 7px; color: #bdbdcc; overflow-wrap: anywhere; }
+.channels a:hover, .channels a[aria-current] { background: #383843; color: white; }
+.channels a span, .hash { color: #adadbe; font-size: 23px; }
+.local { border-top: 1px solid #33333d; padding: 16px 12px; color: #bdbdcc; font-size: 12px; }
+.local i { display: inline-block; background: #70d8a0; width: 7px; height: 7px; border-radius: 100%; margin-right: 5px; }
+main { min-height: 0; display: flex; flex-direction: column; }
+#history { flex: 1; overflow: auto; padding: 0 18px 18px; }
+.welcome { padding: 30px 4px 20px; border-bottom: 1px solid #3e3e48; margin-bottom: 14px; overflow-wrap: anywhere; }
+.welcome span { display: grid; place-items: center; border-radius: 50%; width: 62px; height: 62px; font-size: 41px; background: #393946; }
+.welcome h1 { font-size: clamp(19px, 3vw, 30px); margin: 12px 0 4px; }
+.welcome p { margin: 0; color: #bdbdcc; }
+article { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 11px; padding: 9px 4px; overflow-wrap: anywhere; }
+article p { margin: 3px 0 0; color: #dedee8; white-space: pre-wrap; }
+.avatar { display: grid; place-items: center; background: #514ba3; border-radius: 50%; width: 38px; height: 38px; font-weight: 700; }
+.composer { padding: 0 18px 15px; }
+.author { display: inline-flex; align-items: center; gap: 8px; color: #bdbdcc; font-size: 12px; margin-bottom: 7px; }
+input, textarea { background: #33333f; color: white; border: 1px solid #494956; border-radius: 7px; padding: 8px; }
+.author input { width: 130px; padding: 4px 7px; }
+.compose-row { display: flex; gap: 8px; align-items: center; }
+textarea { flex: 1; min-width: 0; resize: vertical; max-height: 24vh; }
+button[type=submit] { background: #5858df; color: white; padding: 9px 13px; border-radius: 7px; font-weight: 650; }
+button[type=submit]:hover { background: #4848bb; }
+dialog { width: min(410px, 94vw); background: #292932; color: inherit; border: 1px solid #424250; border-radius: 12px; padding: 22px; }
+dialog::backdrop { background: #0009; }
+dialog h2 { margin-top: 0; }
+dialog input { display: block; width: 100%; margin-top: 7px; }
+.actions { display: flex; justify-content: end; gap: 10px; margin-top: 18px; }
+.actions [data-close] { background: transparent; color: inherit; }
+@media (max-width: 650px) {
+  body { grid-template-columns: 50px minmax(88px, 24%) minmax(0, 1fr); }
+  .brand, .servers a, .new-server { width: 36px; height: 36px; border-radius: 12px; }
+  header, #history, .composer { padding-left: 9px; padding-right: 9px; }
+  .channels { padding: 9px 3px; }
+  .channels a { font-size: 13px; padding-left: 4px; gap: 3px; }
+  .sidebar header { font-size: 13px; }
+  .compose-row { flex-wrap: wrap; }
+}
