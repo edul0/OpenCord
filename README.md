@@ -1,4 +1,4 @@
-# Orbit Chat
+# OpenCord
 
 Reconstrução independente do fluxo de chat de texto do Discord. O servidor HTTP, o modelo, o armazenamento e a geração do HTML são em Rust (edição 2021, sem crates externas). CSS cuida do layout e JavaScript do navegador abre os diálogos, trata a tecla Enter e atualiza o histórico entre abas.
 
